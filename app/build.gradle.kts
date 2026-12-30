@@ -14,8 +14,8 @@ android {
         applicationId = "app.vii.player"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.1.2"
+        versionCode = 4
+        versionName = "0.1.3"
 
         // Optional build-time token injected via CI Secrets; empty by default.
         val tmdbToken = (project.findProperty("VII_TMDB_TOKEN") as? String)

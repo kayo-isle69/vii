@@ -24,6 +24,7 @@ import app.vii.player.data.model.SkipInterval
 import app.vii.player.data.model.StreamSource
 import app.vii.player.data.model.SubtitleStyle
 import app.vii.player.data.model.SubtitleTrack
+import app.vii.player.data.provider.M3uPlaylistParser
 import app.vii.player.sync.AppReleaseInfo
 import app.vii.player.sync.PairingSession
 import app.vii.player.ui.screens.ContentRail
@@ -123,7 +124,8 @@ class ViiViewModel(private val c: ViiContainer) : ViewModel() {
         _homeState,
         continueWatching,
         myList,
-    ) { home, cw, saved ->
+        addons,
+    ) { home, cw, saved, installedAddons ->
         val extraRails = if (saved.isNotEmpty() && home.rails.none { it.id == "my_list" }) {
             home.rails + ContentRail("my_list", "My List", saved)
         } else home.rails
@@ -131,6 +133,7 @@ class ViiViewModel(private val c: ViiContainer) : ViewModel() {
             continueWatching = cw,
             rails = extraRails,
             myListIds = saved.map { it.id }.toSet(),
+            hasIptvEnabled = installedAddons.any { it.kind == "M3U_IPTV" && it.enabled },
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, HomeUiState())
 
@@ -195,34 +198,41 @@ class ViiViewModel(private val c: ViiContainer) : ViewModel() {
             val tmdb = settings.value.tmdbToken
             val result = runCatching {
                 supervisorScope {
-                    val openHighlightsDef = async { runCatching { c.providerRegistry.getOpenCatalogHighlights(12) }.getOrDefault(emptyList()) }
-                    if (universe == MediaUniverse.ANIME) {
-                        val trendingDef = async { runCatching { c.aniListClient.getTrending(16) }.getOrDefault(emptyList()) }
-                        val airingDef = async { runCatching { c.aniListClient.getAiringNow(16) }.getOrDefault(emptyList()) }
-                        val actionDef = async { runCatching { c.aniListClient.getByGenre("Action", 14) }.getOrDefault(emptyList()) }
-                        val fantasyDef = async { runCatching { c.aniListClient.getByGenre("Fantasy", 14) }.getOrDefault(emptyList()) }
-                        val allOpen = openHighlightsDef.await()
-                        val openItems = allOpen.filter { it.type == MediaType.ANIME && "IPTV" !in it.genres }
-                        val iptvItems = allOpen.filter { "IPTV" in it.genres }
-                        buildList {
-                            if (openItems.isNotEmpty()) add(ContentRail("open_ready", "Ready to watch (Open Cinema)", openItems))
-                            if (iptvItems.isNotEmpty()) add(ContentRail("iptv_live", "IPTV & playlists", iptvItems))
-                            trendingDef.await().takeIf { it.isNotEmpty() }?.let { add(ContentRail("trending", "Trending", it)) }
-                            airingDef.await().takeIf { it.isNotEmpty() }?.let { add(ContentRail("new_episodes", "New episodes", it)) }
-                            actionDef.await().takeIf { it.isNotEmpty() }?.let { add(ContentRail("genre_action", "Action", it)) }
-                            fantasyDef.await().takeIf { it.isNotEmpty() }?.let { add(ContentRail("genre_fantasy", "Fantasy", it)) }
+                    if (universe == MediaUniverse.IPTV) {
+                        val grouped = c.providerRegistry.getIptvChannelsByGroup(150)
+                        grouped.entries.take(12).map { (groupName, channels) ->
+                            ContentRail("iptv_group_$groupName", groupName, channels)
                         }
                     } else {
-                        val moviesDef = async { runCatching { c.liveActionClient.getTrendingMovies(tmdb) }.getOrDefault(emptyList()) }
-                        val seriesDef = async { runCatching { c.liveActionClient.getTrendingSeries(tmdb) }.getOrDefault(emptyList()) }
-                        val allOpen = openHighlightsDef.await()
-                        val openItems = allOpen.filter { it.type != MediaType.ANIME && "IPTV" !in it.genres }
-                        val iptvItems = allOpen.filter { "IPTV" in it.genres }
-                        buildList {
-                            if (openItems.isNotEmpty()) add(ContentRail("open_ready", "Ready to watch (Public Domain & Open)", openItems))
-                            if (iptvItems.isNotEmpty()) add(ContentRail("iptv_live", "IPTV & playlists", iptvItems))
-                            moviesDef.await().takeIf { it.isNotEmpty() }?.let { add(ContentRail("trending_movies", "Trending movies", it)) }
-                            seriesDef.await().takeIf { it.isNotEmpty() }?.let { add(ContentRail("trending_series", "Trending series", it)) }
+                        val openHighlightsDef = async { runCatching { c.providerRegistry.getOpenCatalogHighlights(24) }.getOrDefault(emptyList()) }
+                        if (universe == MediaUniverse.ANIME) {
+                            val trendingDef = async { runCatching { c.aniListClient.getTrending(16) }.getOrDefault(emptyList()) }
+                            val airingDef = async { runCatching { c.aniListClient.getAiringNow(16) }.getOrDefault(emptyList()) }
+                            val actionDef = async { runCatching { c.aniListClient.getByGenre("Action", 14) }.getOrDefault(emptyList()) }
+                            val fantasyDef = async { runCatching { c.aniListClient.getByGenre("Fantasy", 14) }.getOrDefault(emptyList()) }
+                            val allOpen = openHighlightsDef.await()
+                            val openItems = allOpen.filter { it.type == MediaType.ANIME && "IPTV" !in it.genres }
+                            val iptvItems = allOpen.filter { "IPTV" in it.genres }
+                            buildList {
+                                if (iptvItems.isNotEmpty()) add(ContentRail("iptv_live", "IPTV & playlists", iptvItems))
+                                if (openItems.isNotEmpty()) add(ContentRail("open_ready", "Ready to watch (Open Cinema)", openItems))
+                                trendingDef.await().takeIf { it.isNotEmpty() }?.let { add(ContentRail("trending", "Trending", it)) }
+                                airingDef.await().takeIf { it.isNotEmpty() }?.let { add(ContentRail("new_episodes", "New episodes", it)) }
+                                actionDef.await().takeIf { it.isNotEmpty() }?.let { add(ContentRail("genre_action", "Action", it)) }
+                                fantasyDef.await().takeIf { it.isNotEmpty() }?.let { add(ContentRail("genre_fantasy", "Fantasy", it)) }
+                            }
+                        } else {
+                            val moviesDef = async { runCatching { c.liveActionClient.getTrendingMovies(tmdb) }.getOrDefault(emptyList()) }
+                            val seriesDef = async { runCatching { c.liveActionClient.getTrendingSeries(tmdb) }.getOrDefault(emptyList()) }
+                            val allOpen = openHighlightsDef.await()
+                            val openItems = allOpen.filter { it.type != MediaType.ANIME && "IPTV" !in it.genres }
+                            val iptvItems = allOpen.filter { "IPTV" in it.genres }
+                            buildList {
+                                if (iptvItems.isNotEmpty()) add(ContentRail("iptv_live", "IPTV & playlists", iptvItems))
+                                if (openItems.isNotEmpty()) add(ContentRail("open_ready", "Ready to watch (Public Domain & Open)", openItems))
+                                moviesDef.await().takeIf { it.isNotEmpty() }?.let { add(ContentRail("trending_movies", "Trending movies", it)) }
+                                seriesDef.await().takeIf { it.isNotEmpty() }?.let { add(ContentRail("trending_series", "Trending series", it)) }
+                            }
                         }
                     }
                 }
@@ -536,22 +546,40 @@ class ViiViewModel(private val c: ViiContainer) : ViewModel() {
 
     fun addM3uPlaylist(name: String, url: String, acceptedLegalTerms: Boolean) {
         viewModelScope.launch {
+            _statusMessage.value = "Verifying IPTV playlist..."
             val res = c.providerRegistry.addM3uPlaylist(name, url, acceptedLegalTerms)
             c.refreshAllowedPrivateHosts()
             _statusMessage.value = res.fold(
-                onSuccess = {
-                    loadHome()
-                    "Added M3U / IPTV playlist \"${it.name}\". Channels now appear in Home and Search."
+                onSuccess = { (entity, count) ->
+                    c.preferences.setActiveUniverse(MediaUniverse.IPTV)
+                    loadHome(MediaUniverse.IPTV)
+                    "Connected \"${entity.name}\" — loaded $count channels. Switch to Home -> IPTV to watch."
                 },
-                onFailure = { it.message ?: "Could not add M3U playlist." },
+                onFailure = { it.message ?: "Could not load M3U playlist." },
             )
         }
+    }
+
+    fun addXtreamIptv(
+        name: String,
+        serverUrl: String,
+        username: String,
+        password: String,
+        acceptedLegalTerms: Boolean,
+    ) {
+        if (serverUrl.isBlank() || username.isBlank() || password.isBlank()) {
+            _statusMessage.value = "Enter Xtream Server URL, username, and password."
+            return
+        }
+        val m3uUrl = M3uPlaylistParser.buildXtreamM3uUrl(serverUrl, username, password)
+        addM3uPlaylist(name.ifBlank { "Xtream IPTV" }, m3uUrl, acceptedLegalTerms)
     }
 
     fun toggleAddon(id: String, enabled: Boolean) {
         viewModelScope.launch {
             c.database.addonDao().setEnabled(id, enabled)
             c.refreshAllowedPrivateHosts()
+            loadHome()
         }
     }
 
@@ -559,6 +587,7 @@ class ViiViewModel(private val c: ViiContainer) : ViewModel() {
         viewModelScope.launch {
             c.database.addonDao().delete(id)
             c.refreshAllowedPrivateHosts()
+            loadHome()
         }
     }
 

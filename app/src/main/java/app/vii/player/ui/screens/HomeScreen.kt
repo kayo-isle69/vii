@@ -61,6 +61,7 @@ data class HomeUiState(
     val continueWatching: List<ContinueWatchingCard> = emptyList(),
     val rails: List<ContentRail> = emptyList(),
     val myListIds: Set<String> = emptySet(),
+    val hasIptvEnabled: Boolean = false,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -96,10 +97,11 @@ fun HomeScreen(
             .fillMaxSize()
             .background(ViiColors.Canvas),
     ) {
-        // Two-way top universe switch ("Anime" / "Movies & Series")
+        // Top universe switch ("Anime" / "Movies & Series" / "IPTV" when connected)
         item(key = "universe_switch") {
             UniverseSwitchBar(
                 active = state.universe,
+                showIptv = state.hasIptvEnabled,
                 onSelect = onSelectUniverse,
                 modifier = Modifier.padding(
                     horizontal = if (isTv) 0.dp else ViiSpacing.Sm,
@@ -195,7 +197,9 @@ fun HomeScreen(
                             val item = rail.items[idx]
                             ViiPosterCard(
                                 item = item,
-                                onClick = { onOpenDetails(item) },
+                                onClick = {
+                                    if ("IPTV" in item.genres) onPlayItem(item) else onOpenDetails(item)
+                                },
                                 onLongClick = { if (!isTv) quickActionItem = item },
                                 onFocused = {
                                     rowFocusMemory[rail.id] = idx
@@ -248,6 +252,7 @@ fun HomeScreen(
 @Composable
 private fun UniverseSwitchBar(
     active: MediaUniverse,
+    showIptv: Boolean,
     onSelect: (MediaUniverse) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -265,6 +270,13 @@ private fun UniverseSwitchBar(
             selected = active == MediaUniverse.MOVIES_SERIES,
             onClick = { onSelect(MediaUniverse.MOVIES_SERIES) },
         )
+        if (showIptv) {
+            UniverseChip(
+                label = "IPTV",
+                selected = active == MediaUniverse.IPTV,
+                onClick = { onSelect(MediaUniverse.IPTV) },
+            )
+        }
     }
 }
 

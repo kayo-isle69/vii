@@ -159,9 +159,9 @@ class InternetArchiveProvider(private val http: HttpClient) : MediaProvider {
     }
 
     override suspend fun resolveStreams(item: MediaItem, episode: Episode?): List<StreamSource> {
-        val archiveId = item.externalIds.archiveId ?: run {
-            search(item.title, limit = 1).firstOrNull()?.externalIds?.archiveId
-        } ?: return emptyList()
+        // Strictly resolve only items that genuinely belong to Internet Archive;
+        // never fuzzy-match unrelated AniList or Cinemeta titles to random uploads.
+        val archiveId = item.externalIds.archiveId ?: return emptyList()
 
         val meta = runCatching {
             http.get("https://archive.org/metadata/${archiveId.encodeURLPathPart()}").body<ArchiveMetadata>()

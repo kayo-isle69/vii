@@ -33,4 +33,13 @@ class M3uParserTest {
         assertEquals("Cinema", entries[1].group)
         assertNull(entries[1].logoUrl)
     }
+
+    @Test
+    fun buildsXtreamM3uUrlProperly() {
+        val url = M3uPlaylistParser.buildXtreamM3uUrl("http://iptv.example:8080/", "alice", "p@ss")
+        assertEquals(
+            "http://iptv.example:8080/get.php?username=alice&password=p%40ss&type=m3u_plus&output=m3u8",
+            url,
+        )
+    }
 }

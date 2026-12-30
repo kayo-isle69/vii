@@ -139,6 +139,7 @@ fun SettingsScreen(
     onInstallAddonUrl: (String) -> Unit,
     onAddJellyfin: (name: String, url: String, apiKey: String) -> Unit,
     onAddM3uPlaylist: (name: String, url: String, acceptedLegalTerms: Boolean) -> Unit,
+    onAddXtreamIptv: (name: String, serverUrl: String, username: String, password: String, acceptedLegalTerms: Boolean) -> Unit,
     onToggleAddon: (id: String, enabled: Boolean) -> Unit,
     onDeleteAddon: (id: String) -> Unit,
     onStartTvReceiver: () -> Unit,
@@ -156,6 +157,9 @@ fun SettingsScreen(
     var jellyfinKey by remember { mutableStateOf("") }
     var m3uName by remember { mutableStateOf("") }
     var m3uUrl by remember { mutableStateOf("") }
+    var xtreamServer by remember { mutableStateOf("") }
+    var xtreamUser by remember { mutableStateOf("") }
+    var xtreamPass by remember { mutableStateOf("") }
     var m3uLegalAccepted by remember { mutableStateOf(false) }
     var newProfileName by remember { mutableStateOf("") }
     var newProfilePin by remember { mutableStateOf("") }
@@ -380,7 +384,6 @@ fun SettingsScreen(
                             if (m3uLegalAccepted) {
                                 m3uName = ""
                                 m3uUrl = ""
-                                m3uLegalAccepted = false
                             }
                         }
                     },
@@ -392,7 +395,26 @@ fun SettingsScreen(
                         disabledContentColor = ViiColors.Muted,
                     ),
                 ) {
-                    Text("Connect M3U / IPTV")
+                    Text("Connect M3U URL")
+                }
+                HorizontalDivider(color = ViiColors.Muted)
+                Text("Or Xtream Codes login (paid IPTV)", style = MaterialTheme.typography.labelMedium, color = ViiColors.Secondary)
+                ViiInputField(xtreamServer, { xtreamServer = it }, "Server URL (e.g. http://provider.example:8080)")
+                ViiInputField(xtreamUser, { xtreamUser = it }, "Username")
+                ViiInputField(xtreamPass, { xtreamPass = it }, "Password")
+                Button(
+                    onClick = {
+                        onAddXtreamIptv(m3uName, xtreamServer, xtreamUser, xtreamPass, m3uLegalAccepted)
+                    },
+                    enabled = m3uLegalAccepted && xtreamServer.isNotBlank() && xtreamUser.isNotBlank() && xtreamPass.isNotBlank(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = ViiColors.Primary,
+                        contentColor = ViiColors.Canvas,
+                        disabledContainerColor = ViiColors.Canvas,
+                        disabledContentColor = ViiColors.Muted,
+                    ),
+                ) {
+                    Text("Connect Xtream IPTV")
                 }
             }
         }

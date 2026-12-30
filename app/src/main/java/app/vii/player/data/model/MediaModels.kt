@@ -6,6 +6,7 @@ import kotlinx.serialization.Serializable
 enum class MediaUniverse {
     ANIME,
     MOVIES_SERIES,
+    IPTV,
 }
 
 @Serializable

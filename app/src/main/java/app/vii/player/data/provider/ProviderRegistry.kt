@@ -147,7 +147,7 @@ class ProviderRegistry(
         name: String,
         playlistUrl: String,
         acceptedLegalTerms: Boolean,
-    ): Result<AddonEntity> {
+    ): Result<Pair<AddonEntity, Int>> {
         if (!acceptedLegalTerms) {
             return Result.failure(
                 IllegalArgumentException("Confirm that you are authorized to stream this playlist before adding it."),
@@ -162,23 +162,39 @@ class ProviderRegistry(
         if (host == "localhost" || host == "127.0.0.1" || host == "169.254.169.254") {
             return Result.failure(IllegalArgumentException("Loopback and metadata addresses are not allowed."))
         }
+        val label = name.trim().ifBlank { "IPTV (${parsed.host})" }
+        val id = "m3u:${cleanUrl.hashCode()}"
+        val provider = M3uIptvProvider(id = id, name = label, playlistUrl = cleanUrl, http = http)
+        val verifiedCount = withTimeoutOrNull(20_000L) { provider.verifyAndLoad() }
+            ?: return Result.failure(IllegalStateException("Timed out after 20s fetching the IPTV playlist."))
+        val count = verifiedCount.getOrElse { return Result.failure(it) }
+
         val entity = AddonEntity(
-            id = "m3u:${cleanUrl.hashCode()}",
-            name = name.trim().ifBlank { "IPTV (${parsed.host})" },
+            id = id,
+            name = label,
             manifestUrl = cleanUrl,
             kind = "M3U_IPTV",
             enabled = true,
             priority = 30,
         )
         addonDao.upsert(entity)
-        return Result.success(entity)
+        return Result.success(entity to count)
     }
 
-    suspend fun getOpenCatalogHighlights(limit: Int = 12): List<MediaItem> = coroutineScope {
+    suspend fun getOpenCatalogHighlights(limit: Int = 24): List<MediaItem> = coroutineScope {
         val providers = activeProviders().filter { it.supportsCatalog }
         providers.map { p ->
-            async { withTimeoutOrNull(4_500L) { p.getFeaturedCatalog(limit) }.orEmpty() }
+            val timeoutMs = if (p is M3uIptvProvider) 18_000L else 6_000L
+            async { withTimeoutOrNull(timeoutMs) { p.getFeaturedCatalog(limit) }.orEmpty() }
         }.awaitAll().flatten().distinctBy { it.id }
+    }
+
+    suspend fun getIptvChannelsByGroup(limitPerProvider: Int = 120): Map<String, List<MediaItem>> = coroutineScope {
+        val iptvProviders = activeProviders().filterIsInstance<M3uIptvProvider>()
+        val items = iptvProviders.map { p ->
+            async { withTimeoutOrNull(18_000L) { p.getFeaturedCatalog(limitPerProvider) }.orEmpty() }
+        }.awaitAll().flatten()
+        items.groupBy { it.genres.firstOrNull() ?: "IPTV" }
     }
 
     suspend fun searchProviders(query: String): List<MediaItem> = coroutineScope {

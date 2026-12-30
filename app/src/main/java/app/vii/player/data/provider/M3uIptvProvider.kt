@@ -6,11 +6,13 @@ import app.vii.player.data.model.MediaItem
 import app.vii.player.data.model.MediaType
 import app.vii.player.data.model.StreamSource
 import io.ktor.client.HttpClient
+import io.ktor.client.request.header
 import io.ktor.client.request.prepareGet
 import io.ktor.client.statement.bodyAsChannel
+import io.ktor.http.HttpHeaders
+import io.ktor.http.encodeURLParameter
 import io.ktor.utils.io.ByteReadChannel
-import io.ktor.utils.io.readAvailable
-import java.io.ByteArrayOutputStream
+import io.ktor.utils.io.readUTF8Line
 import java.net.URI
 
 data class M3uEntry(
@@ -22,8 +24,9 @@ data class M3uEntry(
 )
 
 /**
- * Pure parser for standard extended M3U / M3U8 playlists (#EXTM3U / #EXTINF).
- * Rejects unsafe schemes (file://, javascript:) and restricted loopback/metadata URLs.
+ * Streaming parser for standard extended M3U / M3U8 playlists (#EXTM3U / #EXTINF).
+ * Validates every URL with a fast O(1) syntax/SSRF check and stops reading as soon
+ * as [maxEntries] or [maxBytes] is reached so huge paid IPTV lists load quickly on TV.
  */
 object M3uPlaylistParser {
     private val attrRegex = Regex("""([a-zA-Z0-9_-]+)="([^"]*)"""")
@@ -32,45 +35,87 @@ object M3uPlaylistParser {
         rawContent: String,
         providerId: String,
         allowedPrivateHosts: Set<String> = emptySet(),
-        maxEntries: Int = 500,
+        maxEntries: Int = 800,
     ): List<M3uEntry> {
         val entries = mutableListOf<M3uEntry>()
-        var pendingTitle: String? = null
-        var pendingGroup = "IPTV"
-        var pendingLogo: String? = null
-
+        val state = ParseState()
         for (rawLine in rawContent.lineSequence()) {
             if (entries.size >= maxEntries) break
-            val line = rawLine.trim()
-            if (line.isEmpty()) continue
-
-            if (line.startsWith("#EXTINF:", ignoreCase = true)) {
-                val attrs = attrRegex.findAll(line).associate { it.groupValues[1].lowercase() to it.groupValues[2] }
-                pendingGroup = attrs["group-title"]?.takeIf { it.isNotBlank() } ?: "IPTV"
-                pendingLogo = attrs["tvg-logo"]?.takeIf { it.startsWith("https://", true) || it.startsWith("http://", true) }
-                val displayName = line.substringAfterLast(",", "").trim()
-                pendingTitle = displayName.ifBlank { attrs["tvg-name"].orEmpty() }.ifBlank { "Channel ${entries.size + 1}" }
-            } else if (!line.startsWith("#")) {
-                if (isSafePlaylistStreamUrl(line, allowedPrivateHosts)) {
-                    val title = pendingTitle ?: "Stream ${entries.size + 1}"
-                    entries += M3uEntry(
-                        id = "$providerId:${entries.size}:${line.hashCode()}",
-                        title = title,
-                        group = pendingGroup,
-                        logoUrl = pendingLogo,
-                        streamUrl = line,
-                    )
-                }
-                pendingTitle = null
-                pendingGroup = "IPTV"
-                pendingLogo = null
-            }
+            feedLine(rawLine, providerId, allowedPrivateHosts, entries, state)
         }
         return entries
     }
 
-    /** Fast zero-DNS URL safety check for bulk M3U parsing (full DNS guard still runs at fetch time). */
-    private fun isSafePlaylistStreamUrl(raw: String, allowedPrivateHosts: Set<String>): Boolean {
+    suspend fun parseStreaming(
+        channel: ByteReadChannel,
+        providerId: String,
+        allowedPrivateHosts: Set<String> = emptySet(),
+        maxEntries: Int = 800,
+        maxBytes: Int = 8 * 1024 * 1024,
+    ): List<M3uEntry> {
+        val entries = mutableListOf<M3uEntry>()
+        val state = ParseState()
+        var totalBytes = 0
+        while (!channel.isClosedForRead && entries.size < maxEntries && totalBytes < maxBytes) {
+            val line = channel.readUTF8Line(limit = 16_384) ?: break
+            totalBytes += line.length + 1
+            feedLine(line, providerId, allowedPrivateHosts, entries, state)
+        }
+        return entries
+    }
+
+    fun buildXtreamM3uUrl(serverUrl: String, username: String, password: String): String {
+        val base = serverUrl.trim().trimEnd('/')
+        val u = username.trim().encodeURLParameter()
+        val p = password.trim().encodeURLParameter()
+        return "$base/get.php?username=$u&password=$p&type=m3u_plus&output=m3u8"
+    }
+
+    private class ParseState(
+        var pendingTitle: String? = null,
+        var pendingGroup: String = "IPTV",
+        var pendingLogo: String? = null,
+    )
+
+    private fun feedLine(
+        rawLine: String,
+        providerId: String,
+        allowedPrivateHosts: Set<String>,
+        entries: MutableList<M3uEntry>,
+        state: ParseState,
+    ) {
+        val line = rawLine.trim().removePrefix("\uFEFF")
+        if (line.isEmpty()) return
+
+        if (line.startsWith("#EXTINF:", ignoreCase = true)) {
+            val attrs = attrRegex.findAll(line).associate { it.groupValues[1].lowercase() to it.groupValues[2] }
+            state.pendingGroup = attrs["group-title"]?.takeIf { it.isNotBlank() } ?: "IPTV"
+            state.pendingLogo = attrs["tvg-logo"]?.takeIf {
+                it.startsWith("https://", true) || it.startsWith("http://", true)
+            }
+            val displayName = line.substringAfterLast(",", "").trim()
+            state.pendingTitle = displayName
+                .ifBlank { attrs["tvg-name"].orEmpty() }
+                .ifBlank { "Channel ${entries.size + 1}" }
+        } else if (!line.startsWith("#")) {
+            if (isSafePlaylistStreamUrl(line, allowedPrivateHosts)) {
+                val title = state.pendingTitle ?: "Stream ${entries.size + 1}"
+                entries += M3uEntry(
+                    id = "$providerId:${entries.size}:${line.hashCode()}",
+                    title = title,
+                    group = state.pendingGroup,
+                    logoUrl = state.pendingLogo,
+                    streamUrl = line,
+                )
+            }
+            state.pendingTitle = null
+            state.pendingGroup = "IPTV"
+            state.pendingLogo = null
+        }
+    }
+
+    /** Fast zero-DNS URL safety check for bulk M3U parsing. */
+    internal fun isSafePlaylistStreamUrl(raw: String, allowedPrivateHosts: Set<String>): Boolean {
         val uri = runCatching { URI(raw.trim()) }.getOrNull() ?: return false
         val scheme = uri.scheme?.lowercase() ?: return false
         if (scheme != "http" && scheme != "https") return false
@@ -85,7 +130,7 @@ object M3uPlaylistParser {
 
 /**
  * User-configured M3U / M3U8 playlist provider (supports legal FTA lists, personal servers,
- * and authorized paid IPTV M3U URLs). Never ships with hardcoded URLs.
+ * and authorized paid IPTV / Xtream subscriptions). Never ships with hardcoded URLs.
  */
 class M3uIptvProvider(
     override val id: String,
@@ -100,27 +145,41 @@ class M3uIptvProvider(
     @Volatile
     private var cachedAtMs: Long = 0L
 
+    suspend fun verifyAndLoad(): Result<Int> {
+        val host = runCatching { URI(playlistUrl).host }.getOrNull().orEmpty()
+        val allowed = if (host.isNotBlank()) setOf(host) else emptySet()
+        if (!SecurityUtils.isSafeOutboundUrl(playlistUrl, allowedPrivateHosts = allowed)) {
+            return Result.failure(IllegalArgumentException("Playlist URL host is blocked or unreachable."))
+        }
+        return runCatching {
+            http.prepareGet(playlistUrl) {
+                header(HttpHeaders.Accept, "*/*")
+            }.execute { resp ->
+                if (resp.status.value !in 200..299) {
+                    error("Server returned HTTP ${resp.status.value}. Check your playlist URL or credentials.")
+                }
+                val parsed = M3uPlaylistParser.parseStreaming(
+                    channel = resp.bodyAsChannel(),
+                    providerId = id,
+                    allowedPrivateHosts = allowed,
+                )
+                if (parsed.isEmpty()) {
+                    error("Connected (HTTP ${resp.status.value}), but found 0 playable #EXTINF streams in this URL.")
+                }
+                cachedEntries = parsed
+                cachedAtMs = System.currentTimeMillis()
+                parsed.size
+            }
+        }
+    }
+
     private suspend fun loadEntries(): List<M3uEntry> {
         val now = System.currentTimeMillis()
         if (cachedEntries.isNotEmpty() && now - cachedAtMs < CACHE_TTL_MS) {
             return cachedEntries
         }
-        val host = runCatching { URI(playlistUrl).host }.getOrNull().orEmpty()
-        val allowed = if (host.isNotBlank()) setOf(host) else emptySet()
-        if (!SecurityUtils.isSafeOutboundUrl(playlistUrl, allowedPrivateHosts = allowed)) {
-            return emptyList()
-        }
-
-        val text = runCatching {
-            http.prepareGet(playlistUrl).execute { resp ->
-                readBoundedText(resp.bodyAsChannel(), MAX_PLAYLIST_BYTES)
-            }
-        }.getOrNull() ?: return cachedEntries
-
-        val parsed = M3uPlaylistParser.parse(text, providerId = id, allowedPrivateHosts = allowed)
-        cachedEntries = parsed
-        cachedAtMs = now
-        return parsed
+        verifyAndLoad()
+        return cachedEntries
     }
 
     override suspend fun getFeaturedCatalog(limit: Int): List<MediaItem> =
@@ -159,28 +218,13 @@ class M3uIptvProvider(
         title = title,
         type = MediaType.SERIES,
         genres = listOf(group, "IPTV"),
-        synopsis = "Stream from user playlist \"$name\" ($group).",
+        synopsis = "Channel from \"$name\" ($group).",
         posterUrl = logoUrl,
         backdropUrl = logoUrl,
         providerId = providerId,
     )
 
-    private suspend fun readBoundedText(channel: ByteReadChannel, maxBytes: Int): String? {
-        val out = ByteArrayOutputStream()
-        val buf = ByteArray(8192)
-        var total = 0
-        while (!channel.isClosedForRead) {
-            val read = channel.readAvailable(buf, 0, buf.size)
-            if (read <= 0) break
-            total += read
-            if (total > maxBytes) break
-            out.write(buf, 0, read)
-        }
-        return out.toString(Charsets.UTF_8.name())
-    }
-
     companion object {
         private const val CACHE_TTL_MS = 10 * 60 * 1000L
-        private const val MAX_PLAYLIST_BYTES = 4 * 1024 * 1024
     }
 }
