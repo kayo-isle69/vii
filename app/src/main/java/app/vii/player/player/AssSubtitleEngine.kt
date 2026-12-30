@@ -146,7 +146,7 @@ object AssSubtitleEngine {
 
             val times = lines[timeLineIdx].split("-->")
             val startMs = parseSrtTimestamp(times.getOrNull(0).orEmpty()) ?: continue
-            val endMs = parseSrtTimestamp(times.getOrNull(1).orEmpty().substringBefore(" ")) ?: continue
+            val endMs = parseSrtTimestamp(times.getOrNull(1).orEmpty().trim().substringBefore(" ")) ?: continue
             val textLines = lines.drop(timeLineIdx + 1)
             val joined = textLines.joinToString("\n")
             val italic = joined.contains("<i>", true)

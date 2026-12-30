@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy Policy — vii</title>
+  <meta name="description" content="How vii handles local storage, optional third-party metadata APIs, LAN sync, and website analytics.">
+  <meta name="theme-color" content="#16131F">
+  <link rel="canonical" href="https://vii-player.vercel.app/privacy">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand-link" href="/" aria-label="vii home">
+        <span class="brand-wordmark">vii</span>
+      </a>
+      <nav class="nav-desktop" aria-label="Primary">
+        <a href="/">Home</a>
+        <a href="/terms">Terms &amp; Conditions</a>
+        <a href="https://github.com/kayo-isle69/vii" rel="noopener noreferrer">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container prose">
+    <p class="eyebrow">Last updated: December 30, 2026</p>
+    <h1>Privacy Policy</h1>
+    <p>
+      vii is built to run locally on your Android phone and Android TV without requiring a user account or sending personal watch history to our servers.
+    </p>
+
+    <h2>1. Data stored on your device</h2>
+    <p>
+      Profiles, hashed profile PINs, watch progress, My List entries, search history, offline download records, and installed provider URLs are stored locally in an Android Room SQLite database on your device. Android cloud backup is disabled by default.
+    </p>
+
+    <h2>2. Third-party services you connect</h2>
+    <p>
+      When you browse catalogs or enable optional integrations, your device communicates directly with those services under their own privacy policies: AniList (anime metadata and optional OAuth sync), Cinemeta or TMDB (movie and series metadata), AniSkip and IntroDB (skip timestamps), Open Cinema / Internet Archive, and any Jellyfin server or external addon URL you explicitly install.
+    </p>
+
+    <h2>3. Local Wi-Fi sync</h2>
+    <p>
+      Phone-to-TV pairing runs directly over your local Wi-Fi network using a temporary 6-digit code that expires after 5 minutes. Data transferred during LAN sync does not pass through any remote server.
+    </p>
+
+    <h2>4. Website cookies and analytics</h2>
+    <p>
+      This showcase website stores your cookie consent choice in browser local storage. Optional cookieless download and pageview counts are sent only if you click "Accept analytics" in the consent banner.
+    </p>
+
+    <h2>5. Contact</h2>
+    <p>
+      Questions about privacy can be sent to <a href="mailto:dev@vii.app">dev@vii.app</a> or opened publicly at <a href="https://github.com/kayo-isle69/vii/issues" rel="noopener noreferrer">GitHub Issues</a>.
+    </p>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-inner">
+        <a class="brand-link" href="/"><span class="brand-wordmark">vii</span></a>
+        <ul class="footer-links">
+          <li><a href="/">Home</a></li>
+          <li><a href="/terms">Terms &amp; Conditions</a></li>
+          <li><a href="mailto:dev@vii.app">dev@vii.app</a></li>
+        </ul>
+      </div>
+      <p class="footer-copy">&copy; 2026 vii. Licensed under GPL-3.0.</p>
+    </div>
+  </footer>
+</body>
+</html>

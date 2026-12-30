@@ -8,7 +8,6 @@ import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
-import io.ktor.http.encodeURLQueryComponent
 import io.ktor.server.cio.CIO
 import io.ktor.server.engine.EmbeddedServer
 import io.ktor.server.engine.embeddedServer
@@ -22,6 +21,7 @@ import io.ktor.utils.io.copyAndClose
 import io.ktor.utils.io.readAvailable
 import java.io.ByteArrayOutputStream
 import java.net.URI
+import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -175,16 +175,19 @@ object HlsPlaylistRewriter {
                 trimmed.startsWith("#") -> {
                     uriAttrRegex.replace(line) { match ->
                         val resolved = resolveUrl(baseUri, match.groupValues[1])
-                        """URI="${proxyPrefix}${resolved.encodeURLQueryComponent()}""""
+                        """URI="${proxyPrefix}${encodeQuery(resolved)}""""
                     }
                 }
                 else -> {
                     val resolved = resolveUrl(baseUri, trimmed)
-                    "${proxyPrefix}${resolved.encodeURLQueryComponent()}"
+                    "${proxyPrefix}${encodeQuery(resolved)}"
                 }
             }
         }
     }
+
+    private fun encodeQuery(value: String): String =
+        URLEncoder.encode(value, Charsets.UTF_8.name())
 
     private fun resolveUrl(base: URI, ref: String): String =
         runCatching { base.resolve(ref).toString() }.getOrDefault(ref)

@@ -1,0 +1,447 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>vii — Open-Source Anime &amp; Cinema Player for Android Phone and TV</title>
+  <meta name="description" content="Download vii (GPL-3.0) for Android phones and Android TV. Built-in Media3 ExoPlayer with ASS anime subtitles, silent multi-provider failover, and Wi-Fi Phone-to-TV sync.">
+  <meta name="theme-color" content="#16131F">
+  <link rel="canonical" href="https://vii-player.vercel.app/">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="icon" href="/favicon.ico" sizes="32x32">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="manifest" href="/site.webmanifest">
+
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="vii — Anime and cinema, always ready.">
+  <meta property="og:description" content="Free GPL-3.0 player for Android phones and Smart TVs with built-in open catalogs, ASS subtitles, silent failover, and LAN sync.">
+  <meta property="og:url" content="https://vii-player.vercel.app/">
+  <meta property="og:image" content="https://vii-player.vercel.app/og-image.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="vii — Anime and cinema, always ready.">
+  <meta name="twitter:description" content="Open-source Android Phone &amp; Android TV streaming player with Media3 ExoPlayer, ASS subtitles, and open provider addons.">
+  <meta name="twitter:image" content="https://vii-player.vercel.app/og-image.jpg">
+
+  <link rel="stylesheet" href="/styles.css">
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "SoftwareApplication",
+      "name": "vii",
+      "operatingSystem": "Android 8.0+, Android TV, Google TV",
+      "applicationCategory": "MultimediaApplication",
+      "license": "https://www.gnu.org/licenses/gpl-3.0.en.html",
+      "softwareVersion": "0.1.0",
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "USD"
+      },
+      "downloadUrl": "https://github.com/kayo-isle69/vii/releases/latest"
+    }
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand-link" href="/" aria-label="vii home">
+        <svg width="32" height="32" viewBox="0 0 64 64" aria-hidden="true">
+          <rect width="64" height="64" rx="14" fill="#4A3F4B" stroke="#806C79" stroke-width="2"/>
+          <path d="M18 22h6l4.8 16.5L33.6 22h5.8l-7.6 22h-6.2L18 22z" fill="#F0D9E4"/>
+          <rect x="42" y="26.5" width="4.2" height="17.5" rx="1.5" fill="#C1A0AC"/>
+          <circle cx="44.1" cy="21" r="2.6" fill="#F0D9E4"/>
+        </svg>
+        <span class="brand-wordmark">vii</span>
+      </a>
+
+      <nav class="nav-desktop" aria-label="Primary">
+        <a href="#features">Features</a>
+        <a href="#providers">Providers</a>
+        <a href="#contact">Contact</a>
+        <a href="https://github.com/kayo-isle69/vii" rel="noopener noreferrer">GitHub</a>
+      </nav>
+
+      <button
+        id="menu-toggle"
+        class="menu-toggle"
+        type="button"
+        aria-label="Open navigation menu"
+        aria-controls="mobile-drawer"
+        aria-expanded="false"
+      >
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <line x1="3" y1="7" x2="21" y2="7"/>
+          <line x1="3" y1="12" x2="21" y2="12"/>
+          <line x1="3" y1="17" x2="21" y2="17"/>
+        </svg>
+      </button>
+    </div>
+
+    <nav id="mobile-drawer" class="mobile-drawer" aria-label="Mobile" hidden>
+      <ul class="mobile-nav-list">
+        <li><a href="#features">Features</a></li>
+        <li><a href="#providers">Providers</a></li>
+        <li><a href="#contact">Contact</a></li>
+        <li><a href="https://github.com/kayo-isle69/vii" rel="noopener noreferrer">Source on GitHub</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <main id="main-content">
+    <section class="section-hero">
+      <div class="container">
+        <p class="eyebrow">Open-source GPL-3.0 player for Android Phone &amp; TV</p>
+        <h1>Anime and cinema, always ready.</h1>
+        <p class="hero-lead">
+          One quiet Android app built for your phone and living-room TV. Open catalogs play on first launch, Media3 renders styled ASS anime subtitles inside the app, and failing streams switch automatically.
+        </p>
+
+        <div class="hero-actions">
+          <a
+            id="primary-download-cta"
+            class="btn-primary"
+            href="https://github.com/kayo-isle69/vii/releases/latest"
+            data-track-event="download_apk_click"
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+              <path d="M12 3v12"/>
+              <path d="M7 11l5 5 5-5"/>
+              <path d="M4 20h16"/>
+            </svg>
+            Download vii APK
+          </a>
+          <a class="btn-quiet" href="https://github.com/kayo-isle69/vii" rel="noopener noreferrer">
+            Inspect source code
+          </a>
+        </div>
+        <p class="release-meta">v0.1.0 · Android 8.0+ · Universal Phone &amp; Android TV APK · GPL-3.0</p>
+
+        <div class="showcase-wrap">
+          <div class="showcase-tabs" role="tablist" aria-label="Product interface views">
+            <button class="tab-btn" type="button" role="tab" aria-selected="true" data-showcase-tab="tv">
+              Android TV layout
+            </button>
+            <button class="tab-btn" type="button" role="tab" aria-selected="false" data-showcase-tab="phone">
+              Android Phone player
+            </button>
+            <button class="tab-btn" type="button" role="tab" aria-selected="false" data-showcase-tab="empty">
+              Empty state
+            </button>
+          </div>
+
+          <div class="product-stage">
+            <!-- Panel 1: Actual Android TV UI -->
+            <div class="product-panel" data-showcase-panel="tv">
+              <div class="tv-shell">
+                <aside class="tv-rail" aria-label="Simulated Android TV navigation rail">
+                  <span class="tv-rail-brand">vii</span>
+                  <span class="tv-rail-item active">Home</span>
+                  <span class="tv-rail-item">Search</span>
+                  <span class="tv-rail-item">My List</span>
+                  <span class="tv-rail-item">Settings</span>
+                </aside>
+                <div class="tv-canvas">
+                  <div class="tv-hero-grid">
+                    <div>
+                      <div class="universe-pill-row">
+                        <span class="universe-pill active">Anime</span>
+                        <span class="universe-pill">Movies &amp; Series</span>
+                      </div>
+                      <p class="mock-show-title">Lanterns Over Kyoto</p>
+                      <p class="mock-meta">2026 · Fantasy · Slice of Life · AniList &amp; Open Cinema</p>
+                      <p class="mock-synopsis">
+                        Calm dark surfaces keep the poster and video brightest from three meters away, with a 3dp focus ring on the active card.
+                      </p>
+                    </div>
+                    <img
+                      class="tv-hero-art"
+                      src="/images/hero-scene.webp"
+                      width="960"
+                      height="540"
+                      alt="Atmospheric lantern-lit Japanese street at night under cherry blossoms shown in the vii Android TV hero preview"
+                    >
+                  </div>
+
+                  <div>
+                    <p class="mock-row-title">Continue watching</p>
+                    <div class="poster-strip">
+                      <div class="poster-tile">
+                        <div class="poster-frame focused">
+                          <span class="poster-label">Sintel</span>
+                          <span class="poster-ep">S1 · E1 · 1080p Open Cinema</span>
+                          <div class="progress-track"><div class="progress-fill" style="width: 68%"></div></div>
+                        </div>
+                      </div>
+                      <div class="poster-tile">
+                        <div class="poster-frame">
+                          <span class="poster-label">Tears of Steel</span>
+                          <span class="poster-ep">Movie · 1080p CC-BY</span>
+                          <div class="progress-track"><div class="progress-fill" style="width: 34%"></div></div>
+                        </div>
+                      </div>
+                      <div class="poster-tile">
+                        <div class="poster-frame">
+                          <span class="poster-label">Big Buck Bunny</span>
+                          <span class="poster-ep">S1 · E1 · 1080p</span>
+                          <div class="progress-track"><div class="progress-fill" style="width: 82%"></div></div>
+                        </div>
+                      </div>
+                      <div class="poster-tile">
+                        <div class="poster-frame">
+                          <span class="poster-label">Night Archive</span>
+                          <span class="poster-ep">Public Domain · 720p</span>
+                          <div class="progress-track"><div class="progress-fill" style="width: 22%"></div></div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Panel 2: Android Phone Player -->
+            <div class="product-panel" data-showcase-panel="phone" hidden>
+              <div class="phone-preview-grid">
+                <div class="phone-device">
+                  <div class="phone-player-box">
+                    <img
+                      src="/images/hero-scene.webp"
+                      width="640"
+                      height="360"
+                      alt="vii Android Phone Media3 ExoPlayer playing video with styled ASS subtitles"
+                    >
+                  </div>
+                  <p class="phone-sub-cue">Night lanterns glow beneath cherry blossoms.</p>
+                  <div class="phone-seekbar"><div class="phone-seekbar-fill"></div></div>
+                  <p class="mock-meta">14:22 / 23:40 · Open Cinema · ASS Subtitle (+0ms) · 1.0x</p>
+                </div>
+                <div>
+                  <p class="mock-show-title">Everything runs inside one APK.</p>
+                  <p class="mock-synopsis">
+                    Media3 ExoPlayer handles HLS, MPEG-DASH, and MP4 streams with an embedded loopback proxy, in-app ASS/SSA anime subtitle parsing, subtitle sync offset controls, Skip Intro via AniSkip and IntroDB, Picture-in-Picture, phone swipe gestures, and Wi-Fi-only offline downloads.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <!-- Panel 3: Real Empty State -->
+            <div class="product-panel" data-showcase-panel="empty" hidden>
+              <div class="empty-state-showcase">
+                <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+                  <path fill="#F0D9E4" d="M16,4 C13,8 9,12 9,18 C9,23 12,27 16,28 C20,27 23,23 23,18 C23,12 19,8 16,4 Z M16,7 L17.6,10.2 L16,9.2 L14.4,10.2 Z"/>
+                </svg>
+                <h3>Your list is empty</h3>
+                <p class="mock-synopsis">
+                  Save anime, movies, or series from Home or Details to find them quickly across your phone and Smart TV. The sakura petal appears only here and while loading, never as constant background motion.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="features" class="section">
+      <div class="container">
+        <div class="section-header">
+          <p class="eyebrow">Built for Phone and 3-meter TV viewing</p>
+          <h2>Quiet design, resilient playback.</h2>
+          <p>
+            Every screen shares one five-token theme and an 8dp grid, tuned for thumb reach on portrait phones and instant D-pad focus on low-end Android TV boxes.
+          </p>
+        </div>
+
+        <div class="feature-grid">
+          <article class="feature-cell">
+            <svg class="feature-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <rect x="2" y="4" width="20" height="14" rx="2"/>
+              <path d="M8 20h8"/>
+              <polygon points="10,8.5 15.5,11 10,13.5" fill="currentColor" stroke="none"/>
+            </svg>
+            <h3>Built-in Media3 ExoPlayer &amp; ASS subtitles</h3>
+            <p>
+              No external player required. Renders styled ASS/SSA anime signs, timing offset adjustments, Skip Intro/Outro, playback speed, zoom modes, PiP, and offline phone downloads.
+            </p>
+          </article>
+
+          <article class="feature-cell">
+            <svg class="feature-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <path d="M4 12a8 8 0 0 1 13.7-5.6L20 9"/>
+              <path d="M20 4v5h-5"/>
+              <path d="M20 12a8 8 0 0 1-13.7 5.6L4 15"/>
+              <path d="M4 20v-5h5"/>
+            </svg>
+            <h3>Silent 24/7 source failover</h3>
+            <p>
+              Ranks streams across enabled providers by live health score, latency, resolution, and Sub/Dub preference. Dead links rotate automatically with an in-player Switch Source drawer.
+            </p>
+          </article>
+
+          <article class="feature-cell">
+            <svg class="feature-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <rect x="3" y="4" width="10" height="16" rx="2"/>
+              <rect x="15" y="7" width="6" height="10" rx="1.5"/>
+            </svg>
+            <h3>One-tap Phone-to-TV Wi-Fi sync</h3>
+            <p>
+              Configure providers, local PIN profiles, and preferences on your phone, then beam them to your Smart TV over local Wi-Fi using a 6-digit pairing code with zero cloud account required.
+            </p>
+          </article>
+
+          <article class="feature-cell">
+            <svg class="feature-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/>
+              <path d="M12 12l8-4.5"/>
+              <path d="M12 12v9"/>
+              <path d="M12 12L4 7.5"/>
+            </svg>
+            <h3>Unified anime &amp; live-action metadata</h3>
+            <p>
+              Keyless AniList GraphQL powers anime feeds while Cinemeta handles movies and series out of the box. Add an optional free TMDB token anytime for deeper cast and episode metadata.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="providers" class="section">
+      <div class="container">
+        <div class="section-header">
+          <p class="eyebrow">Open provider architecture</p>
+          <h2>Plays on first launch, expands when you want.</h2>
+          <p>
+            vii ships pre-configured with legal open catalogs and self-hosted connectors, plus full support for standard external HTTP addon manifests.
+          </p>
+        </div>
+
+        <div class="table-wrap">
+          <table class="spec-table">
+            <thead>
+              <tr>
+                <th scope="col">Source type</th>
+                <th scope="col">Status</th>
+                <th scope="col">How it works in vii</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Open Cinema &amp; Internet Archive</td>
+                <td>Pre-enabled</td>
+                <td>Creative Commons films and public-domain classics stream immediately with zero setup.</td>
+              </tr>
+              <tr>
+                <td>Jellyfin / Emby Server</td>
+                <td>Built-in connector</td>
+                <td>Enter your home server URL and API key once to browse and Direct Play your personal library.</td>
+              </tr>
+              <tr>
+                <td>Stremio Addon Protocol v3</td>
+                <td>1-tap HTTPS install</td>
+                <td>Paste any HTTPS manifest.json URL for stream and subtitle addons on phone, then beam to TV.</td>
+              </tr>
+              <tr>
+                <td>vii-v1 HTTP Provider SDK</td>
+                <td>Open spec + Vercel template</td>
+                <td>Deploy your own anime-aware /manifest.json and /resolve endpoint using our starter template in cloud/sdk-template.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="contact" class="section">
+      <div class="container contact-layout">
+        <div>
+          <p class="eyebrow">Community &amp; feedback</p>
+          <h2>Report an issue or share a provider.</h2>
+          <p class="hero-lead">
+            Found a TV remote focus glitch, want to suggest a feature, or built an open vii-v1 provider? Send a message here or open an issue directly on GitHub.
+          </p>
+          <ul class="contact-meta-list">
+            <li>Email: <a href="mailto:dev@vii.app">dev@vii.app</a></li>
+            <li>Repository: <a href="https://github.com/kayo-isle69/vii" rel="noopener noreferrer">github.com/kayo-isle69/vii</a></li>
+            <li>License: <a href="https://github.com/kayo-isle69/vii/blob/main/LICENSE" rel="noopener noreferrer">GNU GPL v3.0</a></li>
+          </ul>
+        </div>
+
+        <form id="contact-form" class="contact-form" novalidate>
+          <div class="field">
+            <label for="contact-name">Your name</label>
+            <input id="contact-name" name="name" type="text" autocomplete="name" required minlength="2" maxlength="80" placeholder="Alex Sato">
+          </div>
+
+          <div class="field">
+            <label for="contact-email">Email address</label>
+            <input id="contact-email" name="email" type="email" autocomplete="email" required maxlength="120" placeholder="you@example.com">
+          </div>
+
+          <div class="field">
+            <label for="contact-topic">Topic</label>
+            <select id="contact-topic" name="topic">
+              <option value="App feedback">App feedback (Phone or TV)</option>
+              <option value="Provider submission">Open provider or SDK question</option>
+              <option value="Bug report">Bug report</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="contact-message">Message</label>
+            <textarea id="contact-message" name="message" required minlength="10" maxlength="2000" placeholder="Tell us your Android device model, TV box, or provider feedback."></textarea>
+          </div>
+
+          <!-- Honeypot spam trap -->
+          <div class="hp-field" aria-hidden="true">
+            <label for="contact-website">Leave this blank</label>
+            <input id="contact-website" name="website" type="text" tabindex="-1" autocomplete="off">
+          </div>
+
+          <div id="form-status" class="form-status" role="status" aria-live="polite" hidden></div>
+
+          <div>
+            <button class="btn-primary" type="submit">Send message</button>
+          </div>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <div class="container">
+    <aside id="cookie-banner" class="cookie-banner" aria-label="Cookie and analytics preferences" hidden>
+      <p>
+        We use optional cookieless analytics to count APK downloads. Essential local storage remembers this choice. Read our <a href="/privacy">Privacy Policy</a>.
+      </p>
+      <div class="cookie-actions">
+        <button id="cookie-essential" class="btn-quiet" type="button">Essential only</button>
+        <button id="cookie-accept" class="btn-consent-accept" type="button">Accept analytics</button>
+      </div>
+    </aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-inner">
+        <a class="brand-link" href="/" aria-label="vii home">
+          <span class="brand-wordmark">vii</span>
+        </a>
+        <ul class="footer-links">
+          <li><a href="#features">Features</a></li>
+          <li><a href="#providers">Providers</a></li>
+          <li><a href="#contact">Contact</a></li>
+          <li><a href="/privacy">Privacy Policy</a></li>
+          <li><a href="/terms">Terms &amp; Conditions</a></li>
+          <li><a href="mailto:dev@vii.app">dev@vii.app</a></li>
+          <li><a href="https://github.com/kayo-isle69/vii" rel="noopener noreferrer">GitHub</a></li>
+        </ul>
+      </div>
+      <p class="footer-copy">&copy; 2026 vii. Free and open-source software licensed under GPL-3.0.</p>
+    </div>
+  </footer>
+
+  <script src="/app.js" defer></script>
+</body>
+</html>
