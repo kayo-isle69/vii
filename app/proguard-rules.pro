@@ -1,0 +1,6 @@
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
+-keep class app.vii.player.data.model.** { *; }
+-keep class app.vii.player.data.provider.** { *; }
+-keep class app.vii.player.sync.** { *; }
+-dontwarn io.ktor.**
+-dontwarn org.slf4j.**

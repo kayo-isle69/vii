@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="32dp"
+    android:height="32dp"
+    android:viewportWidth="32"
+    android:viewportHeight="32">
+    <!-- Subtle notched sakura petal used exclusively in loading and empty states -->
+    <path
+        android:fillColor="#F0D9E4"
+        android:pathData="M16,4 C13,8 9,12 9,18 C9,23 12,27 16,28 C20,27 23,23 23,18 C23,12 19,8 16,4 Z M16,7 L17.6,10.2 L16,9.2 L14.4,10.2 Z" />
+</vector>

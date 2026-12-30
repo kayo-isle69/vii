@@ -1,0 +1,30 @@
+# Gradle & Android
+.gradle/
+build/
+app/build/
+local.properties
+*.apk
+*.aab
+*.ap_
+*.dex
+*.keystore
+*.jks
+captures/
+.cxx/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.DS_Store
+
+# Node / Cloud / Web
+node_modules/
+dist/
+.vercel/
+.next/
+.astro/
+coverage/
+.env
+.env.*
+!.env.example

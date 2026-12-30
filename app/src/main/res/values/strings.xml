@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">vii</string>
+    <string name="download_channel_name">Offline downloads</string>
+    <string name="download_channel_description">Shows progress for episodes saved to your device</string>
+</resources>
