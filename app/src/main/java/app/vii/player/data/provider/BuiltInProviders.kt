@@ -33,9 +33,10 @@ class BlenderOpenFilmsProvider : MediaProvider {
             year = 2010,
             genres = listOf("Fantasy", "Adventure", "Animation"),
             synopsis = "A lone wanderer searches a frozen world for Scales, the baby dragon she rescued and lost.",
-            posterUrl = "https://upload.wikimedia.org/wikipedia/commons/8/8f/Sintel_poster.jpg",
-            backdropUrl = "https://upload.wikimedia.org/wikipedia/commons/8/8f/Sintel_poster.jpg",
+            posterUrl = "https://images.metahub.space/poster/medium/tt1727587/img",
+            backdropUrl = "https://images.metahub.space/background/medium/tt1727587/img",
             rating = 7.5,
+            externalIds = ExternalIds(imdbId = "tt1727587"),
             providerId = id,
         ) to listOf(
             StreamSource(
@@ -56,9 +57,10 @@ class BlenderOpenFilmsProvider : MediaProvider {
             year = 2012,
             genres = listOf("Sci-Fi", "Action"),
             synopsis = "In a dystopian Amsterdam, a group of scientists and warriors gather at the Oude Kerk to stage a crucial event from the past.",
-            posterUrl = "https://upload.wikimedia.org/wikipedia/commons/c/c5/Tears_of_Steel_poster.jpg",
-            backdropUrl = "https://upload.wikimedia.org/wikipedia/commons/c/c5/Tears_of_Steel_poster.jpg",
+            posterUrl = "https://images.metahub.space/poster/medium/tt2285752/img",
+            backdropUrl = "https://images.metahub.space/background/medium/tt2285752/img",
             rating = 6.9,
+            externalIds = ExternalIds(imdbId = "tt2285752"),
             providerId = id,
         ) to listOf(
             StreamSource(
@@ -79,9 +81,10 @@ class BlenderOpenFilmsProvider : MediaProvider {
             year = 2008,
             genres = listOf("Comedy", "Animation"),
             synopsis = "A gentle forest rabbit turns the tables on three mischievous rodents after they ruin a quiet morning.",
-            posterUrl = "https://upload.wikimedia.org/wikipedia/commons/c/c5/Big_buck_bunny_poster_big.jpg",
-            backdropUrl = "https://upload.wikimedia.org/wikipedia/commons/c/c5/Big_buck_bunny_poster_big.jpg",
+            posterUrl = "https://images.metahub.space/poster/medium/tt1254207/img",
+            backdropUrl = "https://images.metahub.space/background/medium/tt1254207/img",
             rating = 7.2,
+            externalIds = ExternalIds(imdbId = "tt1254207"),
             providerId = id,
         ) to listOf(
             StreamSource(
@@ -102,9 +105,10 @@ class BlenderOpenFilmsProvider : MediaProvider {
             year = 2006,
             genres = listOf("Sci-Fi", "Animation"),
             synopsis = "Two travelers explore the surreal interior of an endless mechanical world while questioning what is real.",
-            posterUrl = "https://upload.wikimedia.org/wikipedia/commons/e/e8/Elephants_Dream_s5_both.jpg",
-            backdropUrl = "https://upload.wikimedia.org/wikipedia/commons/e/e8/Elephants_Dream_s5_both.jpg",
+            posterUrl = "https://images.metahub.space/poster/medium/tt0807840/img",
+            backdropUrl = "https://images.metahub.space/background/medium/tt0807840/img",
             rating = 6.7,
+            externalIds = ExternalIds(imdbId = "tt0807840"),
             providerId = id,
         ) to listOf(
             StreamSource(

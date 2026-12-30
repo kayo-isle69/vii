@@ -14,8 +14,8 @@ android {
         applicationId = "app.vii.player"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.1.1"
 
         // Optional build-time token injected via CI Secrets; empty by default.
         val tmdbToken = (project.findProperty("VII_TMDB_TOKEN") as? String)
@@ -106,7 +106,7 @@ dependencies {
     implementation(libs.androidx.media3.session)
 
     implementation(libs.ktor.client.core)
-    implementation(libs.ktor.client.cio)
+    implementation(libs.ktor.client.okhttp)
     implementation(libs.ktor.client.content.negotiation)
     implementation(libs.ktor.serialization.kotlinx.json)
     implementation(libs.ktor.server.core)
@@ -119,7 +119,7 @@ dependencies {
     implementation(libs.androidx.datastore.preferences)
 
     implementation(libs.coil.compose)
-    implementation(libs.coil.network.ktor)
+    implementation(libs.coil.network.okhttp)
 
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)

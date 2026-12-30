@@ -432,6 +432,10 @@ class ViiViewModel(private val c: ViiContainer) : ViewModel() {
         viewModelScope.launch { c.downloadController.removeDownload(downloadId) }
     }
 
+    fun dismissStatusMessage() {
+        _statusMessage.value = null
+    }
+
     fun updateSearch(query: String? = null, type: MediaType? = _searchType.value, genre: String? = _searchGenre.value) {
         if (query != null) _searchQuery.value = query
         _searchType.value = type
@@ -450,17 +454,25 @@ class ViiViewModel(private val c: ViiContainer) : ViewModel() {
             c.database.searchHistoryDao().upsert(
                 SearchHistoryEntity(settings.value.activeProfileId, q, System.currentTimeMillis()),
             )
-            val animeDef = async {
-                if (type == null || type == MediaType.ANIME) c.aniListClient.search(q, genre) else emptyList()
+            val merged = supervisorScope {
+                val animeDef = async {
+                    if (type == null || type == MediaType.ANIME) {
+                        runCatching { c.aniListClient.search(q, genre) }.getOrDefault(emptyList())
+                    } else emptyList()
+                }
+                val liveDef = async {
+                    if (type == null || type != MediaType.ANIME) {
+                        runCatching { c.liveActionClient.search(q, type, settings.value.tmdbToken) }.getOrDefault(emptyList())
+                    } else emptyList()
+                }
+                val openDef = async {
+                    runCatching { c.providerRegistry.searchProviders(q) }.getOrDefault(emptyList())
+                }
+                (animeDef.await() + liveDef.await() + openDef.await())
+                    .filter { type == null || it.type == type }
+                    .filter { genre == null || it.genres.any { g -> g.equals(genre, true) } }
+                    .distinctBy { it.id }
             }
-            val liveDef = async {
-                if (type == null || type != MediaType.ANIME) c.liveActionClient.search(q, type, settings.value.tmdbToken) else emptyList()
-            }
-            val openDef = async { c.providerRegistry.searchProviders(q) }
-            val merged = (openDef.await() + animeDef.await() + liveDef.await())
-                .filter { type == null || it.type == type }
-                .filter { genre == null || it.genres.any { g -> g.equals(genre, true) } }
-                .distinctBy { it.id }
             _searchResults.value = merged
             _isSearching.value = false
         }
