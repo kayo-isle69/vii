@@ -237,12 +237,16 @@ class XtreamCodesProvider(
             )
         }
 
-        // 4. Title match from AniList / Cinemeta into user's paid Xtream VOD or Series library!
+        // 4. Precision multi-alias match from AniList / Cinemeta into user's paid Xtream VOD or Series library!
         refreshCatalogs()
-        val normalizedQuery = normalizeTitle(item.title)
         if (item.type == MediaType.MOVIE) {
-            val vodMatch = cachedMovies.firstOrNull { normalizeTitle(it.name) == normalizedQuery }
-                ?: cachedMovies.firstOrNull { normalizeTitle(it.name).contains(normalizedQuery) }
+            val vodMatch = PrecisionMediaMatcher.findBestMatch(
+                item = item,
+                candidates = cachedMovies.map { m ->
+                    MatchCandidate(value = m, title = m.name)
+                },
+                minScore = 0.82,
+            )
             if (vodMatch != null) {
                 val ext = vodMatch.container_extension?.ifBlank { "mp4" } ?: "mp4"
                 return listOf(
@@ -257,16 +261,29 @@ class XtreamCodesProvider(
                 )
             }
         } else {
-            val seriesMatch = cachedSeries.firstOrNull { normalizeTitle(it.name) == normalizedQuery }
-                ?: cachedSeries.firstOrNull { normalizeTitle(it.name).contains(normalizedQuery) }
+            val seriesMatch = PrecisionMediaMatcher.findBestMatch(
+                item = item,
+                candidates = cachedSeries.map { s ->
+                    MatchCandidate(
+                        value = s,
+                        title = s.name,
+                        year = s.releaseDate?.take(4)?.toIntOrNull(),
+                    )
+                },
+                minScore = 0.82,
+            )
             if (seriesMatch != null) {
                 val stub = seriesMatch.toMediaItem()
                 val details = getSeriesDetails(stub)
+                val allSeriesEps = details?.episodesBySeason?.values?.flatten().orEmpty()
+                if (!PrecisionMediaMatcher.isEpisodeCountAcceptable(item.expectedEpisodeCount, allSeriesEps.size)) {
+                    return emptyList()
+                }
                 val targetSeason = episode?.seasonNumber ?: 1
                 val targetEpNum = episode?.episodeNumber ?: 1
                 val matchedEp = details?.episodesBySeason?.get(targetSeason)
                     ?.firstOrNull { it.episodeNumber == targetEpNum }
-                    ?: details?.episodesBySeason?.values?.flatten()?.firstOrNull { it.episodeNumber == targetEpNum }
+                    ?: allSeriesEps.firstOrNull { it.episodeNumber == targetEpNum }
                 if (matchedEp != null) {
                     return resolveStreams(stub, matchedEp)
                 }

@@ -35,6 +35,18 @@ class ProviderRegistry(
 ) {
     private val blenderProvider = BlenderOpenFilmsProvider()
     private val archiveProvider = InternetArchiveProvider(http)
+    private val ftaAnimationProvider = M3uIptvProvider(
+        id = "builtin:fta_animation",
+        name = "Open Free-to-Air Animation (iptv-org)",
+        playlistUrl = "https://iptv-org.github.io/iptv/categories/animation.m3u",
+        http = http,
+    )
+    private val ftaClassicProvider = M3uIptvProvider(
+        id = "builtin:fta_classic",
+        name = "Open Free-to-Air Classic Cinema (iptv-org)",
+        playlistUrl = "https://iptv-org.github.io/iptv/categories/classic.m3u",
+        http = http,
+    )
     private val xtreamInstances = ConcurrentHashMap<String, XtreamCodesProvider>()
     private val m3uInstances = ConcurrentHashMap<String, M3uIptvProvider>()
 
@@ -64,6 +76,30 @@ class ProviderRegistry(
                 ),
             )
         }
+        if (ftaAnimationProvider.id !in existing) {
+            addonDao.upsert(
+                AddonEntity(
+                    id = ftaAnimationProvider.id,
+                    name = ftaAnimationProvider.name,
+                    manifestUrl = "https://iptv-org.github.io/iptv/categories/animation.m3u",
+                    kind = "BUILTIN",
+                    enabled = true,
+                    priority = 22,
+                ),
+            )
+        }
+        if (ftaClassicProvider.id !in existing) {
+            addonDao.upsert(
+                AddonEntity(
+                    id = ftaClassicProvider.id,
+                    name = ftaClassicProvider.name,
+                    manifestUrl = "https://iptv-org.github.io/iptv/categories/classic.m3u",
+                    kind = "BUILTIN",
+                    enabled = true,
+                    priority = 24,
+                ),
+            )
+        }
     }
 
     suspend fun activeProviders(): List<MediaProvider> {
@@ -73,6 +109,8 @@ class ProviderRegistry(
                 "BUILTIN" -> when (entity.id) {
                     blenderProvider.id -> blenderProvider
                     archiveProvider.id -> archiveProvider
+                    ftaAnimationProvider.id -> ftaAnimationProvider
+                    ftaClassicProvider.id -> ftaClassicProvider
                     else -> null
                 }
                 "STREMIO" -> StremioAddonProvider(entity.id, entity.name, entity.manifestUrl, http)

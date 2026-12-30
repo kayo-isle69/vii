@@ -120,6 +120,13 @@ class AniListClient(private val http: HttpClient) {
         val displayTitle = title?.english?.takeIf { it.isNotBlank() }
             ?: title?.romaji?.takeIf { it.isNotBlank() }
             ?: title?.native.orEmpty()
+        val aliases = buildList {
+            title?.english?.takeIf { it.isNotBlank() }?.let(::add)
+            title?.romaji?.takeIf { it.isNotBlank() }?.let(::add)
+            title?.native?.takeIf { it.isNotBlank() }?.let(::add)
+            synonyms.filter { it.isNotBlank() }.forEach(::add)
+        }.distinct().filterNot { it.equals(displayTitle, ignoreCase = true) }
+
         return MediaItem(
             id = "anilist:$id",
             title = displayTitle,
@@ -131,6 +138,9 @@ class AniListClient(private val http: HttpClient) {
             backdropUrl = bannerImage ?: coverImage?.extraLarge,
             rating = averageScore?.div(10.0),
             externalIds = ExternalIds(anilistId = id, malId = idMal),
+            alternateTitles = aliases,
+            expectedEpisodeCount = episodes,
+            expectedDurationSeconds = duration?.times(60),
         )
     }
 
@@ -165,6 +175,7 @@ class AniListClient(private val http: HttpClient) {
         val id: Int,
         val idMal: Int? = null,
         val title: AniListTitle? = null,
+        val synonyms: List<String> = emptyList(),
         val seasonYear: Int? = null,
         val genres: List<String> = emptyList(),
         val description: String? = null,
@@ -202,7 +213,7 @@ class AniListClient(private val http: HttpClient) {
 
     companion object {
         private const val MEDIA_FIELDS = """
-            id idMal seasonYear genres description episodes duration averageScore bannerImage
+            id idMal seasonYear genres description episodes duration averageScore bannerImage synonyms
             title { romaji english native }
             coverImage { extraLarge large }
             nextAiringEpisode { episode }

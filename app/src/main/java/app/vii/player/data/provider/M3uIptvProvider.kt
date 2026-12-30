@@ -217,7 +217,7 @@ class M3uIptvProvider(
         id = id,
         title = title,
         type = MediaType.SERIES,
-        genres = listOf(group, "IPTV"),
+        genres = listOf(group, "IPTV", "Live"),
         synopsis = "Channel from \"$name\" ($group).",
         posterUrl = logoUrl,
         backdropUrl = logoUrl,

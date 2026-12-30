@@ -57,6 +57,9 @@ data class MediaItem(
     val rating: Double? = null,
     val externalIds: ExternalIds = ExternalIds(),
     val providerId: String? = null,
+    val alternateTitles: List<String> = emptyList(),
+    val expectedEpisodeCount: Int? = null,
+    val expectedDurationSeconds: Int? = null,
 )
 
 @Serializable

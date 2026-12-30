@@ -159,9 +159,19 @@ class InternetArchiveProvider(private val http: HttpClient) : MediaProvider {
     }
 
     override suspend fun resolveStreams(item: MediaItem, episode: Episode?): List<StreamSource> {
-        // Strictly resolve only items that genuinely belong to Internet Archive;
-        // never fuzzy-match unrelated AniList or Cinemeta titles to random uploads.
-        val archiveId = item.externalIds.archiveId ?: return emptyList()
+        val archiveId = item.externalIds.archiveId ?: run {
+            // Precision lookup across official aliases with strict >=0.90 title + duration verification.
+            val searchTerms = (listOf(item.title) + item.alternateTitles).distinct().take(2)
+            val hits = searchTerms.flatMap { q -> search(q, limit = 4) }.distinctBy { it.id }
+            val matched = PrecisionMediaMatcher.findBestMatch(
+                item = item,
+                candidates = hits.map { h ->
+                    MatchCandidate(value = h, title = h.title, year = h.year)
+                },
+                minScore = 0.90,
+            )
+            matched?.externalIds?.archiveId
+        } ?: return emptyList()
 
         val meta = runCatching {
             http.get("https://archive.org/metadata/${archiveId.encodeURLPathPart()}").body<ArchiveMetadata>()
@@ -183,6 +193,14 @@ class InternetArchiveProvider(private val http: HttpClient) : MediaProvider {
             .filter { f ->
                 f.name.endsWith(".mp4", ignoreCase = true) || f.name.endsWith(".mkv", ignoreCase = true)
             }
+            .filter { f ->
+                val lenSec = parseArchiveLengthSeconds(f.length)
+                PrecisionMediaMatcher.isDurationAcceptable(
+                    expectedSeconds = item.expectedDurationSeconds,
+                    candidateSeconds = lenSec,
+                    minValidClipSeconds = 300,
+                )
+            }
             .sortedByDescending { it.height?.toIntOrNull() ?: 480 }
             .take(3)
             .mapIndexed { idx, f ->
@@ -199,6 +217,17 @@ class InternetArchiveProvider(private val http: HttpClient) : MediaProvider {
                     mimeType = if (f.name.endsWith(".mkv", true)) "video/x-matroska" else "video/mp4",
                 )
             }
+    }
+
+    private fun parseArchiveLengthSeconds(raw: String?): Int? {
+        if (raw.isNullOrBlank()) return null
+        raw.toDoubleOrNull()?.let { return it.toInt() }
+        val parts = raw.split(":").mapNotNull { it.toDoubleOrNull()?.toInt() }
+        return when (parts.size) {
+            3 -> parts[0] * 3600 + parts[1] * 60 + parts[2]
+            2 -> parts[0] * 60 + parts[1]
+            else -> null
+        }
     }
 
     private suspend fun runArchiveQuery(q: String, limit: Int): List<MediaItem> {
@@ -255,6 +284,7 @@ class InternetArchiveProvider(private val http: HttpClient) : MediaProvider {
         val name: String,
         val format: String? = null,
         val height: String? = null,
+        val length: String? = null,
     )
 }
 

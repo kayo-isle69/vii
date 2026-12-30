@@ -133,7 +133,9 @@ class ViiViewModel(private val c: ViiContainer) : ViewModel() {
             continueWatching = cw,
             rails = extraRails,
             myListIds = saved.map { it.id }.toSet(),
-            hasIptvEnabled = installedAddons.any { (it.kind == "M3U_IPTV" || it.kind == "XTREAM") && it.enabled },
+            hasIptvEnabled = installedAddons.any {
+                (it.kind == "M3U_IPTV" || it.kind == "XTREAM" || it.id.startsWith("builtin:fta_")) && it.enabled
+            },
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, HomeUiState())
 
