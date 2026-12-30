@@ -198,7 +198,8 @@ fun HomeScreen(
                             ViiPosterCard(
                                 item = item,
                                 onClick = {
-                                    if ("IPTV" in item.genres) onPlayItem(item) else onOpenDetails(item)
+                                    // Live IPTV channels play immediately in 1 tap; IPTV Movies & Multi-season Series open Details!
+                                    if ("Live" in item.genres) onPlayItem(item) else onOpenDetails(item)
                                 },
                                 onLongClick = { if (!isTv) quickActionItem = item },
                                 onFocused = {

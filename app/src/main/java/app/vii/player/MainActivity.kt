@@ -153,8 +153,12 @@ class MainActivity : ComponentActivity() {
                                     state = homeState,
                                     onSelectUniverse = viewModel::selectUniverse,
                                     onOpenDetails = { item ->
-                                        viewModel.openDetails(item)
-                                        showingDetails = true
+                                        if ("Live" in item.genres) {
+                                            viewModel.startPlayback(item)
+                                        } else {
+                                            viewModel.openDetails(item)
+                                            showingDetails = true
+                                        }
                                     },
                                     onPlayItem = { item -> viewModel.startPlayback(item) },
                                     onResumeCard = { card ->
@@ -184,8 +188,12 @@ class MainActivity : ComponentActivity() {
                                     onGenreChange = { viewModel.updateSearch(genre = it) },
                                     onVoiceSearch = ::launchVoiceSearch,
                                     onOpenDetails = { item ->
-                                        viewModel.openDetails(item)
-                                        showingDetails = true
+                                        if ("Live" in item.genres) {
+                                            viewModel.startPlayback(item)
+                                        } else {
+                                            viewModel.openDetails(item)
+                                            showingDetails = true
+                                        }
                                     },
                                 )
 
@@ -193,8 +201,12 @@ class MainActivity : ComponentActivity() {
                                     items = myList,
                                     downloads = downloads,
                                     onOpenDetails = { item ->
-                                        viewModel.openDetails(item)
-                                        showingDetails = true
+                                        if ("Live" in item.genres) {
+                                            viewModel.startPlayback(item)
+                                        } else {
+                                            viewModel.openDetails(item)
+                                            showingDetails = true
+                                        }
                                     },
                                     onPlayDownload = viewModel::playOfflineDownload,
                                     onRemoveDownload = viewModel::removeDownload,

@@ -133,7 +133,7 @@ class ViiViewModel(private val c: ViiContainer) : ViewModel() {
             continueWatching = cw,
             rails = extraRails,
             myListIds = saved.map { it.id }.toSet(),
-            hasIptvEnabled = installedAddons.any { it.kind == "M3U_IPTV" && it.enabled },
+            hasIptvEnabled = installedAddons.any { (it.kind == "M3U_IPTV" || it.kind == "XTREAM") && it.enabled },
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, HomeUiState())
 
@@ -199,9 +199,8 @@ class ViiViewModel(private val c: ViiContainer) : ViewModel() {
             val result = runCatching {
                 supervisorScope {
                     if (universe == MediaUniverse.IPTV) {
-                        val grouped = c.providerRegistry.getIptvChannelsByGroup(150)
-                        grouped.entries.take(12).map { (groupName, channels) ->
-                            ContentRail("iptv_group_$groupName", groupName, channels)
+                        c.providerRegistry.getIptvHomeRails().mapIndexed { idx, (railTitle, channels) ->
+                            ContentRail("iptv_rail_${idx}_$railTitle", railTitle, channels)
                         }
                     } else {
                         val openHighlightsDef = async { runCatching { c.providerRegistry.getOpenCatalogHighlights(24) }.getOrDefault(emptyList()) }
@@ -260,15 +259,17 @@ class ViiViewModel(private val c: ViiContainer) : ViewModel() {
         viewModelScope.launch {
             _isDetailsLoading.value = true
             _details.value = null
-            val loaded = if (item.type == MediaType.ANIME && item.externalIds.anilistId != null) {
-                c.aniListClient.getDetails(item.externalIds.anilistId)
-            } else {
-                c.liveActionClient.getDetails(item, settings.value.tmdbToken)
-            } ?: MediaDetails(
-                item = item,
-                seasons = listOf(1),
-                episodesBySeason = mapOf(1 to listOf(Episode("${item.id}:1:1", 1, 1, item.title, item.synopsis, item.backdropUrl))),
-            )
+            val loaded = c.providerRegistry.getProviderSeriesDetails(item)
+                ?: if (item.type == MediaType.ANIME && item.externalIds.anilistId != null) {
+                    c.aniListClient.getDetails(item.externalIds.anilistId)
+                } else {
+                    c.liveActionClient.getDetails(item, settings.value.tmdbToken)
+                }
+                ?: MediaDetails(
+                    item = item,
+                    seasons = listOf(1),
+                    episodesBySeason = mapOf(1 to listOf(Episode("${item.id}:1:1", 1, 1, item.title, item.synopsis, item.backdropUrl))),
+                )
             _details.value = loaded
             _detailsProgress.value = c.database.watchProgressDao().get(settings.value.activeProfileId, loaded.item.id)
             _isDetailsLoading.value = false
@@ -484,8 +485,8 @@ class ViiViewModel(private val c: ViiContainer) : ViewModel() {
                 val openDef = async {
                     runCatching { c.providerRegistry.searchProviders(q) }.getOrDefault(emptyList())
                 }
-                (animeDef.await() + liveDef.await() + openDef.await())
-                    .filter { type == null || it.type == type }
+                (openDef.await() + animeDef.await() + liveDef.await())
+                    .filter { type == null || it.type == type || "IPTV" in it.genres }
                     .filter { genre == null || it.genres.any { g -> g.equals(genre, true) } }
                     .distinctBy { it.id }
             }
@@ -546,16 +547,16 @@ class ViiViewModel(private val c: ViiContainer) : ViewModel() {
 
     fun addM3uPlaylist(name: String, url: String, acceptedLegalTerms: Boolean) {
         viewModelScope.launch {
-            _statusMessage.value = "Verifying IPTV playlist..."
+            _statusMessage.value = "Connecting and verifying IPTV service..."
             val res = c.providerRegistry.addM3uPlaylist(name, url, acceptedLegalTerms)
             c.refreshAllowedPrivateHosts()
             _statusMessage.value = res.fold(
-                onSuccess = { (entity, count) ->
+                onSuccess = { (entity, summaryText) ->
                     c.preferences.setActiveUniverse(MediaUniverse.IPTV)
                     loadHome(MediaUniverse.IPTV)
-                    "Connected \"${entity.name}\" — loaded $count channels. Switch to Home -> IPTV to watch."
+                    "Connected \"${entity.name}\" ($summaryText). Open Home -> IPTV or Search to browse."
                 },
-                onFailure = { it.message ?: "Could not load M3U playlist." },
+                onFailure = { it.message ?: "Could not load M3U / IPTV playlist." },
             )
         }
     }
@@ -571,8 +572,31 @@ class ViiViewModel(private val c: ViiContainer) : ViewModel() {
             _statusMessage.value = "Enter Xtream Server URL, username, and password."
             return
         }
-        val m3uUrl = M3uPlaylistParser.buildXtreamM3uUrl(serverUrl, username, password)
-        addM3uPlaylist(name.ifBlank { "Xtream IPTV" }, m3uUrl, acceptedLegalTerms)
+        viewModelScope.launch {
+            _statusMessage.value = "Signing into Xtream player_api.php (Live, Movies & Series)..."
+            val res = c.providerRegistry.addXtreamServer(name, serverUrl, username, password, acceptedLegalTerms)
+            c.refreshAllowedPrivateHosts()
+            _statusMessage.value = res.fold(
+                onSuccess = { (entity, summary) ->
+                    c.preferences.setActiveUniverse(MediaUniverse.IPTV)
+                    loadHome(MediaUniverse.IPTV)
+                    "Connected \"${entity.name}\": ${summary.liveCount} Live, ${summary.movieCount} Movies, ${summary.seriesCount} Series."
+                },
+                onFailure = { err ->
+                    // Fallback to standard get.php M3U if provider only supports M3U
+                    val fallbackUrl = M3uPlaylistParser.buildXtreamM3uUrl(serverUrl, username, password)
+                    val m3uRes = c.providerRegistry.addM3uPlaylist(name.ifBlank { "IPTV" }, fallbackUrl, acceptedLegalTerms)
+                    m3uRes.fold(
+                        onSuccess = { (entity, summaryText) ->
+                            c.preferences.setActiveUniverse(MediaUniverse.IPTV)
+                            loadHome(MediaUniverse.IPTV)
+                            "Connected \"${entity.name}\" via M3U ($summaryText)."
+                        },
+                        onFailure = { err.message ?: "Could not connect to Xtream IPTV server." },
+                    )
+                },
+            )
+        }
     }
 
     fun toggleAddon(id: String, enabled: Boolean) {

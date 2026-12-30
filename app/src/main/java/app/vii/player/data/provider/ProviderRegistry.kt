@@ -7,6 +7,7 @@ import app.vii.player.data.local.SecurityUtils
 import app.vii.player.data.metadata.CrossIdAndSkipClient
 import app.vii.player.data.model.AudioPreference
 import app.vii.player.data.model.Episode
+import app.vii.player.data.model.MediaDetails
 import app.vii.player.data.model.MediaItem
 import app.vii.player.data.model.StreamSource
 import app.vii.player.data.model.SubtitleTrack
@@ -14,6 +15,8 @@ import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.get
 import java.net.URI
+import java.net.URLDecoder
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -32,6 +35,8 @@ class ProviderRegistry(
 ) {
     private val blenderProvider = BlenderOpenFilmsProvider()
     private val archiveProvider = InternetArchiveProvider(http)
+    private val xtreamInstances = ConcurrentHashMap<String, XtreamCodesProvider>()
+    private val m3uInstances = ConcurrentHashMap<String, M3uIptvProvider>()
 
     suspend fun ensureBuiltInAddonsSeeded() {
         val existing = addonDao.getAll().associateBy { it.id }
@@ -79,12 +84,29 @@ class ProviderRegistry(
                     apiKey = entity.authToken.orEmpty(),
                     http = http,
                 )
-                "M3U_IPTV" -> M3uIptvProvider(
-                    id = entity.id,
-                    name = entity.name,
-                    playlistUrl = entity.manifestUrl,
-                    http = http,
-                )
+                "M3U_IPTV" -> m3uInstances.getOrPut(entity.id) {
+                    M3uIptvProvider(
+                        id = entity.id,
+                        name = entity.name,
+                        playlistUrl = entity.manifestUrl,
+                        http = http,
+                    )
+                }
+                "XTREAM" -> {
+                    val creds = entity.authToken.orEmpty().split("\n", limit = 2)
+                    val user = creds.getOrNull(0).orEmpty()
+                    val pass = creds.getOrNull(1).orEmpty()
+                    xtreamInstances.getOrPut(entity.id) {
+                        XtreamCodesProvider(
+                            id = entity.id,
+                            name = entity.name,
+                            serverUrl = entity.manifestUrl,
+                            username = user,
+                            password = pass,
+                            http = http,
+                        )
+                    }
+                }
                 else -> null
             }
         }
@@ -92,7 +114,7 @@ class ProviderRegistry(
 
     suspend fun allowedPrivateHosts(): Set<String> =
         addonDao.getEnabled()
-            .filter { it.kind == "JELLYFIN" || it.kind == "M3U_IPTV" }
+            .filter { it.kind == "JELLYFIN" || it.kind == "M3U_IPTV" || it.kind == "XTREAM" }
             .mapNotNull { runCatching { URI(it.manifestUrl).host }.getOrNull() }
             .toSet()
 
@@ -143,17 +165,78 @@ class ProviderRegistry(
         return Result.success(entity)
     }
 
+    suspend fun addXtreamServer(
+        name: String,
+        serverUrl: String,
+        username: String,
+        password: String,
+        acceptedLegalTerms: Boolean,
+    ): Result<Pair<AddonEntity, XtreamSummary>> {
+        if (!acceptedLegalTerms) {
+            return Result.failure(
+                IllegalArgumentException("Confirm that you are authorized to stream this IPTV service before adding it."),
+            )
+        }
+        val cleanBase = serverUrl.trim().trimEnd('/')
+        val parsed = runCatching { URI(cleanBase) }.getOrNull()
+        val host = parsed?.host?.lowercase().orEmpty()
+        if (parsed == null || parsed.scheme !in setOf("http", "https") || host.isBlank()) {
+            return Result.failure(IllegalArgumentException("Enter a valid http:// or https:// Xtream server URL."))
+        }
+        if (host == "localhost" || host == "127.0.0.1" || host == "169.254.169.254") {
+            return Result.failure(IllegalArgumentException("Loopback and metadata addresses are not allowed."))
+        }
+        val label = name.trim().ifBlank { "IPTV (${parsed.host})" }
+        val id = "xtream:${cleanBase.hashCode()}:${username.trim().hashCode()}"
+        val provider = XtreamCodesProvider(
+            id = id,
+            name = label,
+            serverUrl = cleanBase,
+            username = username.trim(),
+            password = password.trim(),
+            http = http,
+        )
+        val summaryRes = withTimeoutOrNull(25_000L) { provider.verifyAndLoad() }
+            ?: return Result.failure(IllegalStateException("Timed out after 25s connecting to Xtream player_api.php."))
+        val summary = summaryRes.getOrElse { return Result.failure(it) }
+
+        val entity = AddonEntity(
+            id = id,
+            name = label,
+            manifestUrl = cleanBase,
+            kind = "XTREAM",
+            enabled = true,
+            priority = 25,
+            authToken = "${username.trim()}\n${password.trim()}",
+        )
+        xtreamInstances[id] = provider
+        addonDao.upsert(entity)
+        return Result.success(entity to summary)
+    }
+
     suspend fun addM3uPlaylist(
         name: String,
         playlistUrl: String,
         acceptedLegalTerms: Boolean,
-    ): Result<Pair<AddonEntity, Int>> {
+    ): Result<Pair<AddonEntity, String>> {
         if (!acceptedLegalTerms) {
             return Result.failure(
                 IllegalArgumentException("Confirm that you are authorized to stream this playlist before adding it."),
             )
         }
         val cleanUrl = playlistUrl.trim()
+        // Auto-detect Xtream get.php M3U links and upgrade to full native player_api.php (Live + Movies + Series)!
+        val detectedXtream = extractXtreamFromM3uUrl(cleanUrl)
+        if (detectedXtream != null) {
+            val (srv, usr, pwd) = detectedXtream
+            val xtreamAttempt = addXtreamServer(name, srv, usr, pwd, acceptedLegalTerms)
+            if (xtreamAttempt.isSuccess) {
+                val (entity, summary) = xtreamAttempt.getOrThrow()
+                val msg = "${summary.liveCount} Live, ${summary.movieCount} Movies, ${summary.seriesCount} Series"
+                return Result.success(entity to msg)
+            }
+        }
+
         val parsed = runCatching { URI(cleanUrl) }.getOrNull()
         val host = parsed?.host?.lowercase().orEmpty()
         if (parsed == null || parsed.scheme !in setOf("http", "https") || host.isBlank()) {
@@ -177,30 +260,61 @@ class ProviderRegistry(
             enabled = true,
             priority = 30,
         )
+        m3uInstances[id] = provider
         addonDao.upsert(entity)
-        return Result.success(entity to count)
+        return Result.success(entity to "$count channels")
+    }
+
+    private fun extractXtreamFromM3uUrl(rawUrl: String): Triple<String, String, String>? {
+        val uri = runCatching { URI(rawUrl) }.getOrNull() ?: return null
+        val query = uri.rawQuery ?: return null
+        val params = query.split("&").mapNotNull { kv ->
+            val idx = kv.indexOf('=')
+            if (idx <= 0) null else {
+                val k = URLDecoder.decode(kv.substring(0, idx), "UTF-8").lowercase()
+                val v = URLDecoder.decode(kv.substring(idx + 1), "UTF-8")
+                k to v
+            }
+        }.toMap()
+        val u = params["username"]?.takeIf { it.isNotBlank() } ?: return null
+        val p = params["password"]?.takeIf { it.isNotBlank() } ?: return null
+        val portPart = if (uri.port != -1) ":${uri.port}" else ""
+        val serverBase = "${uri.scheme}://${uri.host}$portPart"
+        return Triple(serverBase, u, p)
     }
 
     suspend fun getOpenCatalogHighlights(limit: Int = 24): List<MediaItem> = coroutineScope {
         val providers = activeProviders().filter { it.supportsCatalog }
         providers.map { p ->
-            val timeoutMs = if (p is M3uIptvProvider) 18_000L else 6_000L
+            val timeoutMs = if (p is M3uIptvProvider || p is XtreamCodesProvider) 18_000L else 6_000L
             async { withTimeoutOrNull(timeoutMs) { p.getFeaturedCatalog(limit) }.orEmpty() }
         }.awaitAll().flatten().distinctBy { it.id }
     }
 
-    suspend fun getIptvChannelsByGroup(limitPerProvider: Int = 120): Map<String, List<MediaItem>> = coroutineScope {
-        val iptvProviders = activeProviders().filterIsInstance<M3uIptvProvider>()
-        val items = iptvProviders.map { p ->
-            async { withTimeoutOrNull(18_000L) { p.getFeaturedCatalog(limitPerProvider) }.orEmpty() }
-        }.awaitAll().flatten()
-        items.groupBy { it.genres.firstOrNull() ?: "IPTV" }
+    suspend fun getIptvHomeRails(): List<Pair<String, List<MediaItem>>> = coroutineScope {
+        val providers = activeProviders()
+        val xtreamRails = providers.filterIsInstance<XtreamCodesProvider>().flatMap { p ->
+            withTimeoutOrNull(20_000L) { p.getGroupedHomeRails(24) }.orEmpty()
+        }
+        val m3uRails = providers.filterIsInstance<M3uIptvProvider>().flatMap { p ->
+            val items = withTimeoutOrNull(18_000L) { p.getFeaturedCatalog(120) }.orEmpty()
+            items.groupBy { it.genres.firstOrNull() ?: p.name }.entries.take(8).map { it.key to it.value }
+        }
+        xtreamRails + m3uRails
+    }
+
+    suspend fun getProviderSeriesDetails(item: MediaItem): MediaDetails? {
+        val providerId = item.providerId ?: return null
+        val xtream = activeProviders().filterIsInstance<XtreamCodesProvider>()
+            .firstOrNull { it.id == providerId } ?: return null
+        return withTimeoutOrNull(15_000L) { xtream.getSeriesDetails(item) }
     }
 
     suspend fun searchProviders(query: String): List<MediaItem> = coroutineScope {
         val providers = activeProviders().filter { it.supportsCatalog }
         providers.map { p ->
-            async { withTimeoutOrNull(4_000L) { p.search(query, 10) }.orEmpty() }
+            val timeoutMs = if (p is M3uIptvProvider || p is XtreamCodesProvider) 15_000L else 5_000L
+            async { withTimeoutOrNull(timeoutMs) { p.search(query, 24) }.orEmpty() }
         }.awaitAll().flatten().distinctBy { it.id }
     }
 
