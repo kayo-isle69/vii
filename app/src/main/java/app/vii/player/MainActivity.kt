@@ -1,0 +1,215 @@
+package app.vii.player
+
+import android.app.PictureInPictureParams
+import android.content.Intent
+import android.os.Bundle
+import android.speech.RecognizerIntent
+import android.util.Rational
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import app.vii.player.data.model.MediaItem
+import app.vii.player.player.ViiPlayerScreen
+import app.vii.player.ui.ViiAppShell
+import app.vii.player.ui.ViiDestination
+import app.vii.player.ui.ViiViewModel
+import app.vii.player.ui.screens.DetailsScreen
+import app.vii.player.ui.screens.HomeScreen
+import app.vii.player.ui.screens.MyListScreen
+import app.vii.player.ui.screens.SearchScreen
+import app.vii.player.ui.screens.SettingsScreen
+import app.vii.player.ui.theme.ViiTheme
+
+class MainActivity : ComponentActivity() {
+
+    private val viewModel: ViiViewModel by viewModels {
+        ViiViewModel.Factory((application as ViiApplication).container)
+    }
+
+    private val voiceSearchLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        val spoken = result.data
+            ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+            ?.firstOrNull()
+        if (!spoken.isNullOrBlank()) {
+            viewModel.updateSearch(query = spoken)
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val container = (application as ViiApplication).container
+
+        setContent {
+            ViiTheme {
+                var currentDest by rememberSaveable { mutableStateOf(ViiDestination.HOME) }
+                var showingDetails by rememberSaveable { mutableStateOf(false) }
+
+                val settings by viewModel.settings.collectAsState()
+                val homeState by viewModel.homeState.collectAsState()
+                val details by viewModel.details.collectAsState()
+                val isDetailsLoading by viewModel.isDetailsLoading.collectAsState()
+                val myList by viewModel.myList.collectAsState()
+                val downloads by viewModel.downloads.collectAsState()
+                val profiles by viewModel.profiles.collectAsState()
+                val addons by viewModel.addons.collectAsState()
+                val pairing by viewModel.pairingSession.collectAsState()
+                val release by viewModel.latestRelease.collectAsState()
+                val statusMessage by viewModel.statusMessage.collectAsState()
+                val searchQuery by viewModel.searchQuery.collectAsState()
+                val searchType by viewModel.searchType.collectAsState()
+                val searchGenre by viewModel.searchGenre.collectAsState()
+                val searchResults by viewModel.searchResults.collectAsState()
+                val recentSearches by viewModel.recentSearches.collectAsState()
+                val isSearching by viewModel.isSearching.collectAsState()
+                val activePlayback by viewModel.activePlayback.collectAsState()
+
+                val playback = activePlayback
+                if (playback != null) {
+                    BackHandler { viewModel.closePlayback() }
+                    ViiPlayerScreen(
+                        title = playback.item.title,
+                        subtitleLabel = "S${playback.episode.seasonNumber} · E${playback.episode.episodeNumber} · ${playback.episode.title}",
+                        rankedSources = playback.rankedSources,
+                        externalSubtitles = playback.externalSubtitles,
+                        skipIntervals = playback.skipIntervals,
+                        initialPositionMs = playback.initialPositionMs,
+                        subtitleStyle = settings.subtitleStyle,
+                        autoPlayNext = settings.autoPlayNextEpisode,
+                        hasNextEpisode = playback.allEpisodes.indexOfFirst { it.id == playback.episode.id } in 0 until (playback.allEpisodes.size - 1),
+                        localProxy = container.localStreamProxy,
+                        failoverEngine = container.failoverEngine,
+                        httpClient = container.httpClient,
+                        onSubtitleStyleChange = viewModel::updateSubtitleStyle,
+                        onProgressSave = viewModel::saveWatchProgress,
+                        onNextEpisode = viewModel::playNextEpisode,
+                        onEnterPip = ::enterPipSafely,
+                        onBack = viewModel::closePlayback,
+                    )
+                } else if (showingDetails) {
+                    BackHandler { showingDetails = false }
+                    DetailsScreen(
+                        details = details,
+                        isLoading = isDetailsLoading,
+                        inMyList = details?.item?.id in homeState.myListIds,
+                        watchedEpisodeIds = emptySet(),
+                        resumeEpisode = null,
+                        onBack = { showingDetails = false },
+                        onPlayEpisode = { item, ep ->
+                            val allEps = details?.episodesBySeason?.values?.flatten().orEmpty()
+                            viewModel.startPlayback(item, ep, allEps)
+                        },
+                        onDownloadEpisode = viewModel::downloadEpisode,
+                        onToggleMyList = viewModel::toggleMyList,
+                        onOpenSimilar = { sim -> viewModel.openDetails(sim) },
+                    )
+                } else {
+                    ViiAppShell(
+                        current = currentDest,
+                        onSelect = { currentDest = it },
+                    ) {
+                        when (currentDest) {
+                            ViiDestination.HOME -> HomeScreen(
+                                state = homeState,
+                                onSelectUniverse = viewModel::selectUniverse,
+                                onOpenDetails = { item ->
+                                    viewModel.openDetails(item)
+                                    showingDetails = true
+                                },
+                                onPlayItem = { item -> viewModel.startPlayback(item) },
+                                onResumeCard = { card ->
+                                    val stub = MediaItem(
+                                        id = card.mediaId,
+                                        title = card.title,
+                                        type = card.type,
+                                        backdropUrl = card.backdropUrl,
+                                    )
+                                    viewModel.openDetails(stub)
+                                    showingDetails = true
+                                },
+                                onToggleMyList = viewModel::toggleMyList,
+                                onRefresh = { viewModel.loadHome() },
+                            )
+
+                            ViiDestination.SEARCH -> SearchScreen(
+                                query = searchQuery,
+                                selectedType = searchType,
+                                selectedGenre = searchGenre,
+                                recentSearches = recentSearches,
+                                results = searchResults,
+                                isSearching = isSearching,
+                                onQueryChange = { viewModel.updateSearch(query = it) },
+                                onTypeChange = { viewModel.updateSearch(type = it) },
+                                onGenreChange = { viewModel.updateSearch(genre = it) },
+                                onVoiceSearch = ::launchVoiceSearch,
+                                onOpenDetails = { item ->
+                                    viewModel.openDetails(item)
+                                    showingDetails = true
+                                },
+                            )
+
+                            ViiDestination.MY_LIST -> MyListScreen(
+                                items = myList,
+                                downloads = downloads,
+                                onOpenDetails = { item ->
+                                    viewModel.openDetails(item)
+                                    showingDetails = true
+                                },
+                                onRemoveDownload = viewModel::removeDownload,
+                                onBrowseHome = { currentDest = ViiDestination.HOME },
+                            )
+
+                            ViiDestination.SETTINGS -> SettingsScreen(
+                                settings = settings,
+                                profiles = profiles,
+                                addons = addons,
+                                pairingSession = pairing,
+                                latestRelease = release,
+                                statusMessage = statusMessage,
+                                onSelectProfile = viewModel::selectProfile,
+                                onCreateProfile = viewModel::createProfile,
+                                onInstallAddonUrl = viewModel::installAddon,
+                                onAddJellyfin = viewModel::addJellyfin,
+                                onToggleAddon = viewModel::toggleAddon,
+                                onDeleteAddon = viewModel::deleteAddon,
+                                onStartTvReceiver = viewModel::startTvReceiver,
+                                onStopTvReceiver = viewModel::stopTvReceiver,
+                                onBeamToTv = viewModel::beamToTv,
+                                onSaveTmdbToken = viewModel::saveTmdbToken,
+                                onSaveCloudUrl = viewModel::saveCloudUrl,
+                                onUpdatePlaybackPrefs = viewModel::updatePlaybackPrefs,
+                                onUpdateDownloadPrefs = viewModel::updateDownloadPrefs,
+                                onCheckUpdates = viewModel::checkForUpdates,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun enterPipSafely() {
+        runCatching {
+            val params = PictureInPictureParams.Builder()
+                .setAspectRatio(Rational(16, 9))
+                .build()
+            enterPictureInPictureMode(params)
+        }
+    }
+
+    private fun launchVoiceSearch() {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Search vii")
+        }
+        runCatching { voiceSearchLauncher.launch(intent) }
+    }
+}
