@@ -5,7 +5,6 @@ import io.ktor.client.HttpClient
 import io.ktor.client.request.header
 import io.ktor.client.request.prepareGet
 import io.ktor.client.statement.bodyAsChannel
-import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
@@ -18,7 +17,10 @@ import io.ktor.server.response.respondBytesWriter
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.get
 import io.ktor.server.routing.routing
+import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.copyAndClose
+import io.ktor.utils.io.readAvailable
+import java.io.ByteArrayOutputStream
 import java.net.URI
 import java.util.concurrent.ConcurrentHashMap
 
@@ -45,7 +47,7 @@ class LocalStreamProxy(
         if (server != null) return
         val instance = embeddedServer(CIO, host = "127.0.0.1", port = 0) {
             routing {
-                get("/proxy/{token}/{targetId}") {
+                get("/proxy/{token}/{targetId}/{fileName?}") {
                     val token = call.parameters["token"]
                     val targetId = call.parameters["targetId"]
                     if (!SecurityUtils.constantTimeEquals(token, sessionToken) || targetId == null) {
@@ -76,11 +78,15 @@ class LocalStreamProxy(
                                 contentType.contains("mpegurl", ignoreCase = true)
 
                             if (isPlaylist) {
-                                val rawManifest = upstream.bodyAsText()
+                                val rawManifest = readBoundedUtf8(upstream.bodyAsChannel(), MAX_MANIFEST_BYTES)
+                                if (rawManifest == null) {
+                                    call.respondText("Manifest too large", status = HttpStatusCode.PayloadTooLarge)
+                                    return@execute
+                                }
                                 val rewritten = HlsPlaylistRewriter.rewrite(
                                     manifest = rawManifest,
                                     baseUrl = overrideUrl,
-                                    proxyPrefix = "http://127.0.0.1:$boundPort/proxy/$sessionToken/$targetId?u=",
+                                    proxyPrefix = "http://127.0.0.1:$boundPort/proxy/$sessionToken/$targetId/seg?u=",
                                 )
                                 call.respondText(
                                     text = rewritten,
@@ -123,7 +129,12 @@ class LocalStreamProxy(
         if (routeTable.size > 64) {
             routeTable.keys.firstOrNull()?.let(routeTable::remove)
         }
-        return "http://127.0.0.1:$boundPort/proxy/$sessionToken/$id"
+        val suffix = when {
+            url.contains(".m3u8", ignoreCase = true) -> "master.m3u8"
+            url.contains(".mpd", ignoreCase = true) -> "manifest.mpd"
+            else -> "stream"
+        }
+        return "http://127.0.0.1:$boundPort/proxy/$sessionToken/$id/$suffix"
     }
 
     fun stop() {
@@ -131,6 +142,24 @@ class LocalStreamProxy(
         server = null
         boundPort = 0
         routeTable.clear()
+    }
+
+    private suspend fun readBoundedUtf8(channel: ByteReadChannel, maxBytes: Int): String? {
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(8192)
+        var total = 0
+        while (!channel.isClosedForRead) {
+            val read = channel.readAvailable(buf, 0, buf.size)
+            if (read <= 0) break
+            total += read
+            if (total > maxBytes) return null
+            out.write(buf, 0, read)
+        }
+        return out.toString(Charsets.UTF_8.name())
+    }
+
+    companion object {
+        private const val MAX_MANIFEST_BYTES = 2 * 1024 * 1024
     }
 }
 

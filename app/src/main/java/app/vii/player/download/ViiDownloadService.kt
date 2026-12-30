@@ -28,6 +28,8 @@ import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsText
 import java.io.File
 import java.util.concurrent.Executors
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 
 @OptIn(UnstableApi::class)
 object ViiDownloadHolder {
@@ -37,7 +39,19 @@ object ViiDownloadHolder {
     @Volatile
     private var downloadManager: DownloadManager? = null
     @Volatile
+    private var downloadCache: SimpleCache? = null
+    @Volatile
     private var notificationHelper: DownloadNotificationHelper? = null
+
+    fun getCache(context: Context): SimpleCache =
+        downloadCache ?: synchronized(this) {
+            downloadCache ?: run {
+                val appContext = context.applicationContext
+                val dbProvider = StandaloneDatabaseProvider(appContext)
+                val downloadDir = File(appContext.filesDir, "vii_downloads")
+                SimpleCache(downloadDir, NoOpCacheEvictor(), dbProvider).also { downloadCache = it }
+            }
+        }
 
     fun getDownloadManager(context: Context): DownloadManager =
         downloadManager ?: synchronized(this) {
@@ -56,8 +70,7 @@ object ViiDownloadHolder {
 
     private fun buildDownloadManager(appContext: Context): DownloadManager {
         val dbProvider = StandaloneDatabaseProvider(appContext)
-        val downloadDir = File(appContext.filesDir, "vii_downloads")
-        val cache = SimpleCache(downloadDir, NoOpCacheEvictor(), dbProvider)
+        val cache = getCache(appContext)
         val httpFactory = DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true)
         return DownloadManager(
             appContext,
@@ -116,6 +129,42 @@ class DownloadController(
     private val downloadDao: DownloadRecordDao,
     private val http: HttpClient,
 ) {
+    @Volatile
+    private var listenerAttached = false
+
+    fun attachProgressSync(scope: CoroutineScope) {
+        if (listenerAttached) return
+        listenerAttached = true
+        val manager = ViiDownloadHolder.getDownloadManager(context)
+        manager.addListener(
+            object : DownloadManager.Listener {
+                override fun onDownloadChanged(
+                    downloadManager: DownloadManager,
+                    download: Download,
+                    finalException: Exception?,
+                ) {
+                    val stateLabel = when (download.state) {
+                        Download.STATE_COMPLETED -> "COMPLETED"
+                        Download.STATE_DOWNLOADING -> "DOWNLOADING"
+                        Download.STATE_FAILED -> "FAILED"
+                        Download.STATE_STOPPED -> "PAUSED"
+                        else -> "QUEUED"
+                    }
+                    scope.launch {
+                        val existing = downloadDao.get(download.request.id) ?: return@launch
+                        downloadDao.upsert(
+                            existing.copy(
+                                state = stateLabel,
+                                progressPercent = download.percentDownloaded.toInt().coerceIn(0, 100),
+                                bytesDownloaded = download.bytesDownloaded,
+                            ),
+                        )
+                    }
+                }
+            },
+        )
+    }
+
     suspend fun enqueueDownload(
         profileId: String,
         mediaId: String,
@@ -128,7 +177,7 @@ class DownloadController(
         if (!SecurityUtils.isSafeOutboundUrl(source.url)) {
             return Result.failure(IllegalArgumentException("Stream URL is not valid for download."))
         }
-        val downloadId = "${mediaId}:${episodeLabel}:${source.qualityHeight}"
+        val downloadId = "$profileId:$mediaId:$episodeLabel:${source.qualityHeight}"
 
         // Bundle selected external subtitle locally for offline viewing.
         val localSubPath = subtitle?.let { sub ->
@@ -148,7 +197,9 @@ class DownloadController(
             Requirements(Requirements.NETWORK)
         }
 
-        val request = DownloadRequest.Builder(downloadId, Uri.parse(source.url)).build()
+        val requestBuilder = DownloadRequest.Builder(downloadId, Uri.parse(source.url))
+        source.mimeType?.let(requestBuilder::setMimeType)
+        val request = requestBuilder.build()
         DownloadService.sendAddDownload(context, ViiDownloadService::class.java, request, false)
 
         downloadDao.upsert(

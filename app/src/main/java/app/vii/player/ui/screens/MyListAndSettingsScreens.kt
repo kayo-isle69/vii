@@ -56,6 +56,7 @@ fun MyListScreen(
     items: List<MediaItem>,
     downloads: List<DownloadRecordEntity>,
     onOpenDetails: (MediaItem) -> Unit,
+    onPlayDownload: (DownloadRecordEntity) -> Unit,
     onRemoveDownload: (String) -> Unit,
     onBrowseHome: () -> Unit,
 ) {
@@ -82,10 +83,20 @@ fun MyListScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(dl.title, style = MaterialTheme.typography.titleMedium, color = ViiColors.Primary)
-                        Text("${dl.episodeLabel} · ${dl.qualityHeight}p · ${dl.state}", style = MaterialTheme.typography.labelMedium, color = ViiColors.Secondary)
+                        Text("${dl.episodeLabel} · ${dl.qualityHeight}p · ${dl.state} (${dl.progressPercent}%)", style = MaterialTheme.typography.labelMedium, color = ViiColors.Secondary)
                     }
-                    OutlinedButton(onClick = { onRemoveDownload(dl.downloadId) }) {
-                        Text("Remove", color = ViiColors.Secondary)
+                    Row(horizontalArrangement = Arrangement.spacedBy(ViiSpacing.Xs)) {
+                        if (dl.state == "COMPLETED") {
+                            Button(
+                                onClick = { onPlayDownload(dl) },
+                                colors = ButtonDefaults.buttonColors(containerColor = ViiColors.Primary, contentColor = ViiColors.Canvas),
+                            ) {
+                                Text("Play")
+                            }
+                        }
+                        OutlinedButton(onClick = { onRemoveDownload(dl.downloadId) }) {
+                            Text("Remove", color = ViiColors.Secondary)
+                        }
                     }
                 }
             }

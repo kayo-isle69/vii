@@ -103,8 +103,11 @@ class ProviderRegistry(
             return Result.failure(IllegalStateException("Could not fetch addon manifest at $normalized."))
         }
         val kind = if (manifest.protocol.equals("vii-v1", ignoreCase = true)) "VII_HTTP" else "STREMIO"
+        val rawId = manifest.id.trim().ifBlank { normalized.hashCode().toString() }
+            .replace(Regex("[^a-zA-Z0-9._:-]"), "_")
+        val scopedId = "ext:${kind.lowercase()}:$rawId"
         val entity = AddonEntity(
-            id = manifest.id.ifBlank { "addon:${normalized.hashCode()}" },
+            id = scopedId,
             name = manifest.name.ifBlank { URI(normalized).host ?: "Custom Addon" },
             manifestUrl = normalized,
             kind = kind,

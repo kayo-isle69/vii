@@ -29,6 +29,8 @@ import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
 import java.net.Inet4Address
 import java.net.NetworkInterface
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -107,11 +109,13 @@ class LanSyncCoordinator(
     private val myListDao: MyListDao,
     private val watchProgressDao: WatchProgressDao,
 ) {
+    private val lifecycleMutex = Mutex()
+    private val importMutex = Mutex()
     private var server: EmbeddedServer<*, *>? = null
     private var activeSession: PairingSession? = null
 
-    suspend fun startReceiver(ttlMs: Long = 5 * 60 * 1000L): PairingSession {
-        stopReceiver()
+    suspend fun startReceiver(ttlMs: Long = 5 * 60 * 1000L): PairingSession = lifecycleMutex.withLock {
+        stopReceiverLocked()
         val code = SecurityUtils.generatePairingCode()
         val expiresAt = System.currentTimeMillis() + ttlMs
         val instance = embeddedServer(CIO, host = "0.0.0.0", port = 0) {
@@ -138,10 +142,14 @@ class LanSyncCoordinator(
         val session = PairingSession(host = ip, port = port, code = code, expiresAtEpochMs = expiresAt)
         server = instance
         activeSession = session
-        return session
+        session
     }
 
     fun stopReceiver() {
+        stopReceiverLocked()
+    }
+
+    private fun stopReceiverLocked() {
         server?.stop(200, 500)
         server = null
         activeSession = null
@@ -191,7 +199,7 @@ class LanSyncCoordinator(
         )
     }
 
-    suspend fun importBundle(bundle: SyncBundle) {
+    suspend fun importBundle(bundle: SyncBundle) = importMutex.withLock {
         bundle.addons.forEach { a ->
             addonDao.upsert(
                 AddonEntity(

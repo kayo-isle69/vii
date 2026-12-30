@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -79,13 +80,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem as Media3Item
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.compose.ContentFrame
+import app.vii.player.download.ViiDownloadHolder
 import app.vii.player.data.model.SkipInterval
 import app.vii.player.data.model.SkipKind
 import app.vii.player.data.model.StreamSource
@@ -170,8 +174,12 @@ fun ViiPlayerScreen(
             .setConnectTimeoutMs(10_000)
             .setReadTimeoutMs(15_000)
             .setAllowCrossProtocolRedirects(true)
+        val cacheFactory = CacheDataSource.Factory()
+            .setCache(ViiDownloadHolder.getCache(context))
+            .setUpstreamDataSourceFactory(httpFactory)
+            .setCacheWriteDataSinkFactory(null)
         ExoPlayer.Builder(context)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(httpFactory))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(cacheFactory))
             .build()
     }
 
@@ -179,9 +187,18 @@ fun ViiPlayerScreen(
     LaunchedEffect(activeSource) {
         val source = activeSource ?: return@LaunchedEffect
         playbackError = null
-        val playUrl = localProxy.registerStream(source.url, source.headers)
+        val playUrl = if (source.providerId == "offline") {
+            source.url
+        } else {
+            localProxy.registerStream(source.url, source.headers)
+        }
+        val inferredMime = source.mimeType ?: when {
+            source.url.contains(".m3u8", ignoreCase = true) -> MimeTypes.APPLICATION_M3U8
+            source.url.contains(".mpd", ignoreCase = true) -> MimeTypes.APPLICATION_MPD
+            else -> null
+        }
         val itemBuilder = Media3Item.Builder().setUri(playUrl)
-        source.mimeType?.let(itemBuilder::setMimeType)
+        inferredMime?.let(itemBuilder::setMimeType)
         exoPlayer.setMediaItem(itemBuilder.build(), initialPositionMs.coerceAtLeast(0L))
         exoPlayer.prepare()
         exoPlayer.playWhenReady = true
@@ -512,27 +529,37 @@ fun ViiPlayerScreen(
                             inactiveTrackColor = ViiColors.Muted,
                         ),
                     )
-                    Row(
+                    LazyRow(
                         horizontalArrangement = Arrangement.spacedBy(ViiSpacing.Sm),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        PlayerChipButton("Sources (${rankedSources.size})", Icons.Default.Tune) {
-                            activePanel = if (activePanel == PlayerPanel.SOURCES) PlayerPanel.NONE else PlayerPanel.SOURCES
+                        item {
+                            PlayerChipButton("Sources (${rankedSources.size})", Icons.Default.Tune) {
+                                activePanel = if (activePanel == PlayerPanel.SOURCES) PlayerPanel.NONE else PlayerPanel.SOURCES
+                            }
                         }
-                        PlayerChipButton("Subtitles", Icons.Default.ClosedCaption) {
-                            activePanel = if (activePanel == PlayerPanel.SUBTITLES) PlayerPanel.NONE else PlayerPanel.SUBTITLES
+                        item {
+                            PlayerChipButton("Subtitles", Icons.Default.ClosedCaption) {
+                                activePanel = if (activePanel == PlayerPanel.SUBTITLES) PlayerPanel.NONE else PlayerPanel.SUBTITLES
+                            }
                         }
-                        PlayerChipButton("${playbackSpeed}x", Icons.Default.Speed) {
-                            val speeds = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
-                            playbackSpeed = speeds[(speeds.indexOf(playbackSpeed) + 1) % speeds.size]
-                            exoPlayer.setPlaybackSpeed(playbackSpeed)
+                        item {
+                            PlayerChipButton("${playbackSpeed}x", Icons.Default.Speed) {
+                                val speeds = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
+                                playbackSpeed = speeds[(speeds.indexOf(playbackSpeed) + 1) % speeds.size]
+                                exoPlayer.setPlaybackSpeed(playbackSpeed)
+                            }
                         }
-                        PlayerChipButton(zoomMode.label, Icons.Default.AspectRatio) {
-                            val modes = VideoZoomMode.entries
-                            zoomMode = modes[(modes.indexOf(zoomMode) + 1) % modes.size]
+                        item {
+                            PlayerChipButton(zoomMode.label, Icons.Default.AspectRatio) {
+                                val modes = VideoZoomMode.entries
+                                zoomMode = modes[(modes.indexOf(zoomMode) + 1) % modes.size]
+                            }
                         }
                         if (hasNextEpisode) {
-                            PlayerChipButton("Next", Icons.Default.SkipNext, onClick = onNextEpisode)
+                            item {
+                                PlayerChipButton("Next", Icons.Default.SkipNext, onClick = onNextEpisode)
+                            }
                         }
                     }
                 }

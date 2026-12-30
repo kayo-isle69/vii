@@ -12,6 +12,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -57,6 +58,7 @@ class MainActivity : ComponentActivity() {
                 val settings by viewModel.settings.collectAsState()
                 val homeState by viewModel.homeState.collectAsState()
                 val details by viewModel.details.collectAsState()
+                val detailsProgress by viewModel.detailsProgress.collectAsState()
                 val isDetailsLoading by viewModel.isDetailsLoading.collectAsState()
                 val myList by viewModel.myList.collectAsState()
                 val downloads by viewModel.downloads.collectAsState()
@@ -76,36 +78,42 @@ class MainActivity : ComponentActivity() {
                 val playback = activePlayback
                 if (playback != null) {
                     BackHandler { viewModel.closePlayback() }
-                    ViiPlayerScreen(
-                        title = playback.item.title,
-                        subtitleLabel = "S${playback.episode.seasonNumber} · E${playback.episode.episodeNumber} · ${playback.episode.title}",
-                        rankedSources = playback.rankedSources,
-                        externalSubtitles = playback.externalSubtitles,
-                        skipIntervals = playback.skipIntervals,
-                        initialPositionMs = playback.initialPositionMs,
-                        subtitleStyle = settings.subtitleStyle,
-                        autoPlayNext = settings.autoPlayNextEpisode,
-                        hasNextEpisode = playback.allEpisodes.indexOfFirst { it.id == playback.episode.id } in 0 until (playback.allEpisodes.size - 1),
-                        localProxy = container.localStreamProxy,
-                        failoverEngine = container.failoverEngine,
-                        httpClient = container.httpClient,
-                        onSubtitleStyleChange = viewModel::updateSubtitleStyle,
-                        onProgressSave = viewModel::saveWatchProgress,
-                        onNextEpisode = viewModel::playNextEpisode,
-                        onEnterPip = ::enterPipSafely,
-                        onBack = viewModel::closePlayback,
-                    )
-                } else if (showingDetails) {
+                    key(playback.episode.id) {
+                        ViiPlayerScreen(
+                            title = playback.item.title,
+                            subtitleLabel = "S${playback.episode.seasonNumber} · E${playback.episode.episodeNumber} · ${playback.episode.title}",
+                            rankedSources = playback.rankedSources,
+                            externalSubtitles = playback.externalSubtitles,
+                            skipIntervals = playback.skipIntervals,
+                            initialPositionMs = playback.initialPositionMs,
+                            subtitleStyle = settings.subtitleStyle,
+                            autoPlayNext = settings.autoPlayNextEpisode,
+                            hasNextEpisode = playback.allEpisodes.indexOfFirst { it.id == playback.episode.id } in 0 until (playback.allEpisodes.size - 1),
+                            localProxy = container.localStreamProxy,
+                            failoverEngine = container.failoverEngine,
+                            httpClient = container.httpClient,
+                            onSubtitleStyleChange = viewModel::updateSubtitleStyle,
+                            onProgressSave = { pos, dur -> viewModel.saveWatchProgress(playback, pos, dur) },
+                            onNextEpisode = viewModel::playNextEpisode,
+                            onEnterPip = ::enterPipSafely,
+                            onBack = viewModel::closePlayback,
+                        )
+                    }
+                } else if (showingDetails && (isDetailsLoading || details != null)) {
                     BackHandler { showingDetails = false }
+                    val allEps = details?.episodesBySeason?.values?.flatten().orEmpty()
+                    val resumeEp = detailsProgress?.let { prog ->
+                        allEps.firstOrNull { it.id == prog.episodeId || (it.seasonNumber == prog.seasonNumber && it.episodeNumber == prog.episodeNumber) }
+                    }
+                    val watchedIds = detailsProgress?.takeIf { it.completed }?.episodeId?.let(::setOf).orEmpty()
                     DetailsScreen(
                         details = details,
                         isLoading = isDetailsLoading,
                         inMyList = details?.item?.id in homeState.myListIds,
-                        watchedEpisodeIds = emptySet(),
-                        resumeEpisode = null,
+                        watchedEpisodeIds = watchedIds,
+                        resumeEpisode = resumeEp,
                         onBack = { showingDetails = false },
                         onPlayEpisode = { item, ep ->
-                            val allEps = details?.episodesBySeason?.values?.flatten().orEmpty()
                             viewModel.startPlayback(item, ep, allEps)
                         },
                         onDownloadEpisode = viewModel::downloadEpisode,
@@ -113,6 +121,7 @@ class MainActivity : ComponentActivity() {
                         onOpenSimilar = { sim -> viewModel.openDetails(sim) },
                     )
                 } else {
+                    if (showingDetails) showingDetails = false
                     ViiAppShell(
                         current = currentDest,
                         onSelect = { currentDest = it },
@@ -165,6 +174,7 @@ class MainActivity : ComponentActivity() {
                                     viewModel.openDetails(item)
                                     showingDetails = true
                                 },
+                                onPlayDownload = viewModel::playOfflineDownload,
                                 onRemoveDownload = viewModel::removeDownload,
                                 onBrowseHome = { currentDest = ViiDestination.HOME },
                             )

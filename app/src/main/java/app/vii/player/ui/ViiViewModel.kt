@@ -31,6 +31,7 @@ import app.vii.player.ui.screens.HomeUiState
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -136,6 +137,9 @@ class ViiViewModel(private val c: ViiContainer) : ViewModel() {
     private val _details = MutableStateFlow<MediaDetails?>(null)
     val details: StateFlow<MediaDetails?> = _details.asStateFlow()
 
+    private val _detailsProgress = MutableStateFlow<WatchProgressEntity?>(null)
+    val detailsProgress: StateFlow<WatchProgressEntity?> = _detailsProgress.asStateFlow()
+
     private val _isDetailsLoading = MutableStateFlow(false)
     val isDetailsLoading: StateFlow<Boolean> = _isDetailsLoading.asStateFlow()
 
@@ -169,6 +173,7 @@ class ViiViewModel(private val c: ViiContainer) : ViewModel() {
     private var searchJob: Job? = null
 
     init {
+        c.downloadController.attachProgressSync(viewModelScope)
         viewModelScope.launch {
             if (c.database.profileDao().getAll().isEmpty()) {
                 c.database.profileDao().upsert(ProfileEntity(id = "default", name = "Main"))
@@ -189,29 +194,30 @@ class ViiViewModel(private val c: ViiContainer) : ViewModel() {
             _homeState.value = _homeState.value.copy(universe = universe, isLoading = true, errorMessage = null)
             val tmdb = settings.value.tmdbToken
             val result = runCatching {
-                val openHighlightsDef = async { c.providerRegistry.getOpenCatalogHighlights(12) }
-                if (universe == MediaUniverse.ANIME) {
-                    val trendingDef = async { c.aniListClient.getTrending(16) }
-                    val airingDef = async { c.aniListClient.getAiringNow(16) }
-                    val actionDef = async { c.aniListClient.getByGenre("Action", 14) }
-                    val fantasyDef = async { c.aniListClient.getByGenre("Fantasy", 14) }
-                    val openItems = openHighlightsDef.await().filter { it.type == MediaType.ANIME }
-                    val rails = buildList {
-                        if (openItems.isNotEmpty()) add(ContentRail("open_ready", "Ready to watch (Open Cinema)", openItems))
-                        trendingDef.await().takeIf { it.isNotEmpty() }?.let { add(ContentRail("trending", "Trending", it)) }
-                        airingDef.await().takeIf { it.isNotEmpty() }?.let { add(ContentRail("new_episodes", "New episodes", it)) }
-                        actionDef.await().takeIf { it.isNotEmpty() }?.let { add(ContentRail("genre_action", "Action", it)) }
-                        fantasyDef.await().takeIf { it.isNotEmpty() }?.let { add(ContentRail("genre_fantasy", "Fantasy", it)) }
-                    }
-                    rails
-                } else {
-                    val moviesDef = async { c.liveActionClient.getTrendingMovies(tmdb) }
-                    val seriesDef = async { c.liveActionClient.getTrendingSeries(tmdb) }
-                    val openItems = openHighlightsDef.await().filter { it.type != MediaType.ANIME }
-                    buildList {
-                        if (openItems.isNotEmpty()) add(ContentRail("open_ready", "Ready to watch (Public Domain & Open)", openItems))
-                        moviesDef.await().takeIf { it.isNotEmpty() }?.let { add(ContentRail("trending_movies", "Trending movies", it)) }
-                        seriesDef.await().takeIf { it.isNotEmpty() }?.let { add(ContentRail("trending_series", "Trending series", it)) }
+                supervisorScope {
+                    val openHighlightsDef = async { runCatching { c.providerRegistry.getOpenCatalogHighlights(12) }.getOrDefault(emptyList()) }
+                    if (universe == MediaUniverse.ANIME) {
+                        val trendingDef = async { runCatching { c.aniListClient.getTrending(16) }.getOrDefault(emptyList()) }
+                        val airingDef = async { runCatching { c.aniListClient.getAiringNow(16) }.getOrDefault(emptyList()) }
+                        val actionDef = async { runCatching { c.aniListClient.getByGenre("Action", 14) }.getOrDefault(emptyList()) }
+                        val fantasyDef = async { runCatching { c.aniListClient.getByGenre("Fantasy", 14) }.getOrDefault(emptyList()) }
+                        val openItems = openHighlightsDef.await().filter { it.type == MediaType.ANIME }
+                        buildList {
+                            if (openItems.isNotEmpty()) add(ContentRail("open_ready", "Ready to watch (Open Cinema)", openItems))
+                            trendingDef.await().takeIf { it.isNotEmpty() }?.let { add(ContentRail("trending", "Trending", it)) }
+                            airingDef.await().takeIf { it.isNotEmpty() }?.let { add(ContentRail("new_episodes", "New episodes", it)) }
+                            actionDef.await().takeIf { it.isNotEmpty() }?.let { add(ContentRail("genre_action", "Action", it)) }
+                            fantasyDef.await().takeIf { it.isNotEmpty() }?.let { add(ContentRail("genre_fantasy", "Fantasy", it)) }
+                        }
+                    } else {
+                        val moviesDef = async { runCatching { c.liveActionClient.getTrendingMovies(tmdb) }.getOrDefault(emptyList()) }
+                        val seriesDef = async { runCatching { c.liveActionClient.getTrendingSeries(tmdb) }.getOrDefault(emptyList()) }
+                        val openItems = openHighlightsDef.await().filter { it.type != MediaType.ANIME }
+                        buildList {
+                            if (openItems.isNotEmpty()) add(ContentRail("open_ready", "Ready to watch (Public Domain & Open)", openItems))
+                            moviesDef.await().takeIf { it.isNotEmpty() }?.let { add(ContentRail("trending_movies", "Trending movies", it)) }
+                            seriesDef.await().takeIf { it.isNotEmpty() }?.let { add(ContentRail("trending_series", "Trending series", it)) }
+                        }
                     }
                 }
             }
@@ -248,6 +254,7 @@ class ViiViewModel(private val c: ViiContainer) : ViewModel() {
                 episodesBySeason = mapOf(1 to listOf(Episode("${item.id}:1:1", 1, 1, item.title, item.synopsis, item.backdropUrl))),
             )
             _details.value = loaded
+            _detailsProgress.value = c.database.watchProgressDao().get(settings.value.activeProfileId, loaded.item.id)
             _isDetailsLoading.value = false
         }
     }
@@ -301,8 +308,39 @@ class ViiViewModel(private val c: ViiContainer) : ViewModel() {
         startPlayback(current.item, next, current.allEpisodes)
     }
 
-    fun saveWatchProgress(positionMs: Long, durationMs: Long) {
-        val session = _activePlayback.value ?: return
+    fun playOfflineDownload(record: DownloadRecordEntity) {
+        val item = MediaItem(
+            id = record.mediaId,
+            title = record.title,
+            type = MediaType.MOVIE,
+            externalIds = ExternalIds.fromCanonicalMediaId(record.mediaId),
+        )
+        val ep = Episode(
+            id = record.downloadId,
+            seasonNumber = 1,
+            episodeNumber = 1,
+            title = record.episodeLabel,
+        )
+        val offlineSource = StreamSource(
+            id = record.downloadId,
+            providerId = "offline",
+            providerName = "Offline download",
+            title = "${record.title} · ${record.qualityHeight}p (Offline)",
+            url = record.streamUrl,
+            qualityHeight = record.qualityHeight,
+        )
+        _activePlayback.value = ActivePlaybackSession(
+            item = item,
+            episode = ep,
+            allEpisodes = listOf(ep),
+            rankedSources = listOf(offlineSource),
+            externalSubtitles = emptyList(),
+            skipIntervals = emptyList(),
+            initialPositionMs = 0L,
+        )
+    }
+
+    fun saveWatchProgress(session: ActivePlaybackSession, positionMs: Long, durationMs: Long) {
         val s = settings.value
         val completed = durationMs > 0L && (positionMs.toFloat() / durationMs.toFloat()) >= 0.90f
         viewModelScope.launch {
@@ -420,6 +458,7 @@ class ViiViewModel(private val c: ViiContainer) : ViewModel() {
             }
             val openDef = async { c.providerRegistry.searchProviders(q) }
             val merged = (openDef.await() + animeDef.await() + liveDef.await())
+                .filter { type == null || it.type == type }
                 .filter { genre == null || it.genres.any { g -> g.equals(genre, true) } }
                 .distinctBy { it.id }
             _searchResults.value = merged

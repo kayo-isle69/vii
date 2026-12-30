@@ -73,8 +73,17 @@ class AniListClient(private val http: HttpClient) {
         val m = response.data?.media ?: return null
         val item = m.toMediaItem()
         val epCount = (m.episodes ?: m.nextAiringEpisode?.episode?.minus(1) ?: 12).coerceIn(1, 2000)
+        val epNumberRegex = Regex("""(?:Episode|Ep\.?)\s*(\d+)""", RegexOption.IGNORE_CASE)
+        val streamingByNumber = m.streamingEpisodes.mapNotNull { ep ->
+            val parsedNum = ep.title?.let { epNumberRegex.find(it)?.groupValues?.get(1)?.toIntOrNull() }
+            if (parsedNum != null) parsedNum to ep else null
+        }.toMap()
+
         val episodes = (1..epCount).map { num ->
-            val streamEp = m.streamingEpisodes.getOrNull(num - 1)
+            val streamEp = streamingByNumber[num]
+                ?: if (streamingByNumber.isEmpty() && m.streamingEpisodes.size == epCount) {
+                    m.streamingEpisodes.getOrNull(num - 1)
+                } else null
             Episode(
                 id = "anilist:${m.id}:1:$num",
                 seasonNumber = 1,
