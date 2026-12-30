@@ -20,6 +20,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -136,6 +138,7 @@ fun SettingsScreen(
     onCreateProfile: (name: String, pin: String) -> Unit,
     onInstallAddonUrl: (String) -> Unit,
     onAddJellyfin: (name: String, url: String, apiKey: String) -> Unit,
+    onAddM3uPlaylist: (name: String, url: String, acceptedLegalTerms: Boolean) -> Unit,
     onToggleAddon: (id: String, enabled: Boolean) -> Unit,
     onDeleteAddon: (id: String) -> Unit,
     onStartTvReceiver: () -> Unit,
@@ -151,6 +154,9 @@ fun SettingsScreen(
     var addonUrlInput by remember { mutableStateOf("") }
     var jellyfinUrl by remember { mutableStateOf("") }
     var jellyfinKey by remember { mutableStateOf("") }
+    var m3uName by remember { mutableStateOf("") }
+    var m3uUrl by remember { mutableStateOf("") }
+    var m3uLegalAccepted by remember { mutableStateOf(false) }
     var newProfileName by remember { mutableStateOf("") }
     var newProfilePin by remember { mutableStateOf("") }
     var pendingPinProfile by remember { mutableStateOf<ProfileEntity?>(null) }
@@ -320,6 +326,73 @@ fun SettingsScreen(
                     },
                 ) {
                     Text("Connect Jellyfin", color = ViiColors.Primary)
+                }
+                HorizontalDivider(color = ViiColors.Muted)
+                Text("M3U / IPTV playlist", style = MaterialTheme.typography.titleMedium, color = ViiColors.Primary)
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(ViiSpacing.Xs),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(ViiSpacing.ButtonRadius))
+                        .background(ViiColors.Canvas)
+                        .border(1.dp, ViiColors.Primary, RoundedCornerShape(ViiSpacing.ButtonRadius))
+                        .padding(12.dp),
+                ) {
+                    Text(
+                        text = "Legal notice & anti-piracy policy",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = ViiColors.Primary,
+                    )
+                    Text(
+                        text = "Only add M3U/IPTV playlists that you are legally authorized to stream (free-to-air broadcasts, personal servers, or your own paid IPTV subscription). Using unauthorized or pirated feeds violates vii's Terms & Conditions and will result in termination of your app access once account enforcement launches.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = ViiColors.Secondary,
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { m3uLegalAccepted = !m3uLegalAccepted }
+                            .padding(vertical = 4.dp),
+                    ) {
+                        Checkbox(
+                            checked = m3uLegalAccepted,
+                            onCheckedChange = { m3uLegalAccepted = it },
+                            colors = CheckboxDefaults.colors(
+                                checkedColor = ViiColors.Primary,
+                                checkmarkColor = ViiColors.Canvas,
+                                uncheckedColor = ViiColors.Secondary,
+                            ),
+                        )
+                        Text(
+                            text = "I confirm I am authorized to stream this playlist and understand unauthorized piracy leads to termination.",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = ViiColors.Primary,
+                        )
+                    }
+                }
+                ViiInputField(m3uName, { m3uName = it }, "Playlist label (e.g. Home IPTV)")
+                ViiInputField(m3uUrl, { m3uUrl = it }, "M3U / M3U8 playlist URL")
+                Button(
+                    onClick = {
+                        if (m3uUrl.isNotBlank()) {
+                            onAddM3uPlaylist(m3uName, m3uUrl, m3uLegalAccepted)
+                            if (m3uLegalAccepted) {
+                                m3uName = ""
+                                m3uUrl = ""
+                                m3uLegalAccepted = false
+                            }
+                        }
+                    },
+                    enabled = m3uLegalAccepted && m3uUrl.isNotBlank(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = ViiColors.Primary,
+                        contentColor = ViiColors.Canvas,
+                        disabledContainerColor = ViiColors.Canvas,
+                        disabledContentColor = ViiColors.Muted,
+                    ),
+                ) {
+                    Text("Connect M3U / IPTV")
                 }
             }
         }

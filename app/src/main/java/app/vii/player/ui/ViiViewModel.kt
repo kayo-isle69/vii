@@ -201,9 +201,12 @@ class ViiViewModel(private val c: ViiContainer) : ViewModel() {
                         val airingDef = async { runCatching { c.aniListClient.getAiringNow(16) }.getOrDefault(emptyList()) }
                         val actionDef = async { runCatching { c.aniListClient.getByGenre("Action", 14) }.getOrDefault(emptyList()) }
                         val fantasyDef = async { runCatching { c.aniListClient.getByGenre("Fantasy", 14) }.getOrDefault(emptyList()) }
-                        val openItems = openHighlightsDef.await().filter { it.type == MediaType.ANIME }
+                        val allOpen = openHighlightsDef.await()
+                        val openItems = allOpen.filter { it.type == MediaType.ANIME && "IPTV" !in it.genres }
+                        val iptvItems = allOpen.filter { "IPTV" in it.genres }
                         buildList {
                             if (openItems.isNotEmpty()) add(ContentRail("open_ready", "Ready to watch (Open Cinema)", openItems))
+                            if (iptvItems.isNotEmpty()) add(ContentRail("iptv_live", "IPTV & playlists", iptvItems))
                             trendingDef.await().takeIf { it.isNotEmpty() }?.let { add(ContentRail("trending", "Trending", it)) }
                             airingDef.await().takeIf { it.isNotEmpty() }?.let { add(ContentRail("new_episodes", "New episodes", it)) }
                             actionDef.await().takeIf { it.isNotEmpty() }?.let { add(ContentRail("genre_action", "Action", it)) }
@@ -212,9 +215,12 @@ class ViiViewModel(private val c: ViiContainer) : ViewModel() {
                     } else {
                         val moviesDef = async { runCatching { c.liveActionClient.getTrendingMovies(tmdb) }.getOrDefault(emptyList()) }
                         val seriesDef = async { runCatching { c.liveActionClient.getTrendingSeries(tmdb) }.getOrDefault(emptyList()) }
-                        val openItems = openHighlightsDef.await().filter { it.type != MediaType.ANIME }
+                        val allOpen = openHighlightsDef.await()
+                        val openItems = allOpen.filter { it.type != MediaType.ANIME && "IPTV" !in it.genres }
+                        val iptvItems = allOpen.filter { "IPTV" in it.genres }
                         buildList {
                             if (openItems.isNotEmpty()) add(ContentRail("open_ready", "Ready to watch (Public Domain & Open)", openItems))
+                            if (iptvItems.isNotEmpty()) add(ContentRail("iptv_live", "IPTV & playlists", iptvItems))
                             moviesDef.await().takeIf { it.isNotEmpty() }?.let { add(ContentRail("trending_movies", "Trending movies", it)) }
                             seriesDef.await().takeIf { it.isNotEmpty() }?.let { add(ContentRail("trending_series", "Trending series", it)) }
                         }
@@ -524,6 +530,20 @@ class ViiViewModel(private val c: ViiContainer) : ViewModel() {
             _statusMessage.value = res.fold(
                 onSuccess = { "Connected Jellyfin server \"${it.name}\"." },
                 onFailure = { it.message ?: "Could not add Jellyfin server." },
+            )
+        }
+    }
+
+    fun addM3uPlaylist(name: String, url: String, acceptedLegalTerms: Boolean) {
+        viewModelScope.launch {
+            val res = c.providerRegistry.addM3uPlaylist(name, url, acceptedLegalTerms)
+            c.refreshAllowedPrivateHosts()
+            _statusMessage.value = res.fold(
+                onSuccess = {
+                    loadHome()
+                    "Added M3U / IPTV playlist \"${it.name}\". Channels now appear in Home and Search."
+                },
+                onFailure = { it.message ?: "Could not add M3U playlist." },
             )
         }
     }

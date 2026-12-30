@@ -79,6 +79,12 @@ class ProviderRegistry(
                     apiKey = entity.authToken.orEmpty(),
                     http = http,
                 )
+                "M3U_IPTV" -> M3uIptvProvider(
+                    id = entity.id,
+                    name = entity.name,
+                    playlistUrl = entity.manifestUrl,
+                    http = http,
+                )
                 else -> null
             }
         }
@@ -86,7 +92,7 @@ class ProviderRegistry(
 
     suspend fun allowedPrivateHosts(): Set<String> =
         addonDao.getEnabled()
-            .filter { it.kind == "JELLYFIN" }
+            .filter { it.kind == "JELLYFIN" || it.kind == "M3U_IPTV" }
             .mapNotNull { runCatching { URI(it.manifestUrl).host }.getOrNull() }
             .toSet()
 
@@ -132,6 +138,37 @@ class ProviderRegistry(
             enabled = true,
             priority = 15,
             authToken = apiKey.trim(),
+        )
+        addonDao.upsert(entity)
+        return Result.success(entity)
+    }
+
+    suspend fun addM3uPlaylist(
+        name: String,
+        playlistUrl: String,
+        acceptedLegalTerms: Boolean,
+    ): Result<AddonEntity> {
+        if (!acceptedLegalTerms) {
+            return Result.failure(
+                IllegalArgumentException("Confirm that you are authorized to stream this playlist before adding it."),
+            )
+        }
+        val cleanUrl = playlistUrl.trim()
+        val parsed = runCatching { URI(cleanUrl) }.getOrNull()
+        val host = parsed?.host?.lowercase().orEmpty()
+        if (parsed == null || parsed.scheme !in setOf("http", "https") || host.isBlank()) {
+            return Result.failure(IllegalArgumentException("Enter a valid http:// or https:// M3U / IPTV playlist URL."))
+        }
+        if (host == "localhost" || host == "127.0.0.1" || host == "169.254.169.254") {
+            return Result.failure(IllegalArgumentException("Loopback and metadata addresses are not allowed."))
+        }
+        val entity = AddonEntity(
+            id = "m3u:${cleanUrl.hashCode()}",
+            name = name.trim().ifBlank { "IPTV (${parsed.host})" },
+            manifestUrl = cleanUrl,
+            kind = "M3U_IPTV",
+            enabled = true,
+            priority = 30,
         )
         addonDao.upsert(entity)
         return Result.success(entity)

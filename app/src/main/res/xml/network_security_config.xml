@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-    <!-- Enforce HTTPS for all public internet traffic by default -->
-    <base-config cleartextTrafficPermitted="false">
+    <!--
+        All core app metadata APIs (AniList, Cinemeta, TMDB, Archive, AniSkip),
+        external Stremio/vii addons, and GitHub Releases updater enforce HTTPS in Kotlin.
+        Cleartext is permitted here solely so user-configured local Jellyfin servers,
+        LAN Phone-to-TV sync, and user-authorized HTTP IPTV/M3U streams can play in ExoPlayer.
+    -->
+    <base-config cleartextTrafficPermitted="true">
         <trust-anchors>
             <certificates src="system" />
         </trust-anchors>
     </base-config>
-    <!-- Allow cleartext ONLY for loopback local proxy and LAN device sync / self-hosted servers -->
-    <domain-config cleartextTrafficPermitted="true">
-        <domain includeSubdomains="false">127.0.0.1</domain>
-        <domain includeSubdomains="false">localhost</domain>
-    </domain-config>
 </network-security-config>

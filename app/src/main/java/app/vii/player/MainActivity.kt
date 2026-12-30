@@ -212,6 +212,7 @@ class MainActivity : ComponentActivity() {
                                     onCreateProfile = viewModel::createProfile,
                                     onInstallAddonUrl = viewModel::installAddon,
                                     onAddJellyfin = viewModel::addJellyfin,
+                                    onAddM3uPlaylist = viewModel::addM3uPlaylist,
                                     onToggleAddon = viewModel::toggleAddon,
                                     onDeleteAddon = viewModel::deleteAddon,
                                     onStartTvReceiver = viewModel::startTvReceiver,
