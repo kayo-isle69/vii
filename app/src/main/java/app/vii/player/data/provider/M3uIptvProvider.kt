@@ -57,7 +57,7 @@ object M3uPlaylistParser {
         val state = ParseState()
         var totalBytes = 0
         while (!channel.isClosedForRead && entries.size < maxEntries && totalBytes < maxBytes) {
-            val line = channel.readUTF8Line(limit = 16_384) ?: break
+            val line = channel.readUTF8Line(16_384) ?: break
             totalBytes += line.length + 1
             feedLine(line, providerId, allowedPrivateHosts, entries, state)
         }
