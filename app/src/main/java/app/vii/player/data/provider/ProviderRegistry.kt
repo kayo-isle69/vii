@@ -1,0 +1,196 @@
+package app.vii.player.data.provider
+
+import app.vii.player.data.local.AddonDao
+import app.vii.player.data.local.AddonEntity
+import app.vii.player.data.local.ProviderHealthDao
+import app.vii.player.data.local.SecurityUtils
+import app.vii.player.data.metadata.CrossIdAndSkipClient
+import app.vii.player.data.model.AudioPreference
+import app.vii.player.data.model.Episode
+import app.vii.player.data.model.MediaItem
+import app.vii.player.data.model.StreamSource
+import app.vii.player.data.model.SubtitleTrack
+import io.ktor.client.HttpClient
+import io.ktor.client.call.body
+import io.ktor.client.request.get
+import java.net.URI
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withTimeoutOrNull
+
+/**
+ * Coordinates pre-enabled open providers, built-in Jellyfin connectors,
+ * and user-installed Stremio v3 / vii HTTP addons.
+ */
+class ProviderRegistry(
+    private val http: HttpClient,
+    private val addonDao: AddonDao,
+    private val healthDao: ProviderHealthDao,
+    private val crossIdClient: CrossIdAndSkipClient,
+    val failoverEngine: FailoverEngine = FailoverEngine(healthDao),
+) {
+    private val blenderProvider = BlenderOpenFilmsProvider()
+    private val archiveProvider = InternetArchiveProvider(http)
+
+    suspend fun ensureBuiltInAddonsSeeded() {
+        val existing = addonDao.getAll().associateBy { it.id }
+        if (blenderProvider.id !in existing) {
+            addonDao.upsert(
+                AddonEntity(
+                    id = blenderProvider.id,
+                    name = blenderProvider.name,
+                    manifestUrl = "builtin://open-cinema",
+                    kind = "BUILTIN",
+                    enabled = true,
+                    priority = 10,
+                ),
+            )
+        }
+        if (archiveProvider.id !in existing) {
+            addonDao.upsert(
+                AddonEntity(
+                    id = archiveProvider.id,
+                    name = archiveProvider.name,
+                    manifestUrl = "builtin://internet-archive",
+                    kind = "BUILTIN",
+                    enabled = true,
+                    priority = 20,
+                ),
+            )
+        }
+    }
+
+    suspend fun activeProviders(): List<MediaProvider> {
+        ensureBuiltInAddonsSeeded()
+        return addonDao.getEnabled().mapNotNull { entity ->
+            when (entity.kind) {
+                "BUILTIN" -> when (entity.id) {
+                    blenderProvider.id -> blenderProvider
+                    archiveProvider.id -> archiveProvider
+                    else -> null
+                }
+                "STREMIO" -> StremioAddonProvider(entity.id, entity.name, entity.manifestUrl, http)
+                "VII_HTTP" -> ViiHttpProvider(entity.id, entity.name, entity.manifestUrl, http)
+                "JELLYFIN" -> JellyfinProvider(
+                    id = entity.id,
+                    name = entity.name,
+                    serverUrl = entity.manifestUrl,
+                    apiKey = entity.authToken.orEmpty(),
+                    http = http,
+                )
+                else -> null
+            }
+        }
+    }
+
+    suspend fun allowedPrivateHosts(): Set<String> =
+        addonDao.getEnabled()
+            .filter { it.kind == "JELLYFIN" }
+            .mapNotNull { runCatching { URI(it.manifestUrl).host }.getOrNull() }
+            .toSet()
+
+    suspend fun installAddonByManifestUrl(rawUrl: String): Result<AddonEntity> {
+        val normalized = rawUrl.trim().let {
+            if (it.endsWith("/manifest.json")) it else "${it.trimEnd('/')}/manifest.json"
+        }
+        if (!SecurityUtils.isSafeOutboundUrl(normalized, requireHttps = true)) {
+            return Result.failure(IllegalArgumentException("Addon manifest must use a public HTTPS URL."))
+        }
+        val manifest = runCatching {
+            http.get(normalized).body<AddonManifestPreview>()
+        }.getOrElse {
+            return Result.failure(IllegalStateException("Could not fetch addon manifest at $normalized."))
+        }
+        val kind = if (manifest.protocol.equals("vii-v1", ignoreCase = true)) "VII_HTTP" else "STREMIO"
+        val entity = AddonEntity(
+            id = manifest.id.ifBlank { "addon:${normalized.hashCode()}" },
+            name = manifest.name.ifBlank { URI(normalized).host ?: "Custom Addon" },
+            manifestUrl = normalized,
+            kind = kind,
+            enabled = true,
+            priority = 50,
+        )
+        addonDao.upsert(entity)
+        return Result.success(entity)
+    }
+
+    suspend fun addJellyfinServer(name: String, serverUrl: String, apiKey: String): Result<AddonEntity> {
+        val cleanUrl = serverUrl.trim().trimEnd('/')
+        val parsed = runCatching { URI(cleanUrl) }.getOrNull()
+        if (parsed == null || parsed.scheme !in setOf("http", "https") || parsed.host.isNullOrBlank()) {
+            return Result.failure(IllegalArgumentException("Enter a valid http:// or https:// Jellyfin server URL."))
+        }
+        val entity = AddonEntity(
+            id = "jellyfin:${cleanUrl.hashCode()}",
+            name = name.ifBlank { "Jellyfin (${parsed.host})" },
+            manifestUrl = cleanUrl,
+            kind = "JELLYFIN",
+            enabled = true,
+            priority = 15,
+            authToken = apiKey.trim(),
+        )
+        addonDao.upsert(entity)
+        return Result.success(entity)
+    }
+
+    suspend fun getOpenCatalogHighlights(limit: Int = 12): List<MediaItem> = coroutineScope {
+        val providers = activeProviders().filter { it.supportsCatalog }
+        providers.map { p ->
+            async { withTimeoutOrNull(4_500L) { p.getFeaturedCatalog(limit) }.orEmpty() }
+        }.awaitAll().flatten().distinctBy { it.id }
+    }
+
+    suspend fun searchProviders(query: String): List<MediaItem> = coroutineScope {
+        val providers = activeProviders().filter { it.supportsCatalog }
+        providers.map { p ->
+            async { withTimeoutOrNull(4_000L) { p.search(query, 10) }.orEmpty() }
+        }.awaitAll().flatten().distinctBy { it.id }
+    }
+
+    suspend fun resolveRankedStreams(
+        item: MediaItem,
+        episode: Episode?,
+        preferredAudio: AudioPreference,
+        preferredQualityHeight: Int,
+    ): List<StreamSource> = coroutineScope {
+        val enrichedItem = item.copy(externalIds = crossIdClient.enrichIds(item.externalIds))
+        val providers = activeProviders()
+        val rawStreams = providers.map { provider ->
+            async {
+                val start = System.currentTimeMillis()
+                val found = withTimeoutOrNull(7_000L) {
+                    runCatching { provider.resolveStreams(enrichedItem, episode) }.getOrDefault(emptyList())
+                }
+                if (found == null) {
+                    failoverEngine.recordFailure(provider.id)
+                    emptyList()
+                } else {
+                    if (found.isNotEmpty()) {
+                        failoverEngine.recordSuccess(provider.id, System.currentTimeMillis() - start)
+                    }
+                    found
+                }
+            }
+        }.awaitAll().flatten()
+
+        val healthMap = healthDao.getAll().associateBy { it.providerId }
+        failoverEngine.rankStreams(
+            sources = rawStreams,
+            healthMap = healthMap,
+            preferredAudio = preferredAudio,
+            preferredQualityHeight = preferredQualityHeight,
+        )
+    }
+
+    suspend fun resolveExternalSubtitles(item: MediaItem, episode: Episode?): List<SubtitleTrack> = coroutineScope {
+        val enrichedItem = item.copy(externalIds = crossIdClient.enrichIds(item.externalIds))
+        activeProviders().map { provider ->
+            async {
+                withTimeoutOrNull(5_000L) {
+                    runCatching { provider.resolveSubtitles(enrichedItem, episode) }.getOrDefault(emptyList())
+                }.orEmpty()
+            }
+        }.awaitAll().flatten().distinctBy { it.url }
+    }
+}
