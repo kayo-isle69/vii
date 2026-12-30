@@ -15,6 +15,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import app.vii.player.data.model.ExternalIds
 import app.vii.player.data.model.MediaItem
 import app.vii.player.player.ViiPlayerScreen
 import app.vii.player.ui.ViiAppShell
@@ -131,6 +132,7 @@ class MainActivity : ComponentActivity() {
                                         title = card.title,
                                         type = card.type,
                                         backdropUrl = card.backdropUrl,
+                                        externalIds = ExternalIds.fromCanonicalMediaId(card.mediaId),
                                     )
                                     viewModel.openDetails(stub)
                                     showingDetails = true

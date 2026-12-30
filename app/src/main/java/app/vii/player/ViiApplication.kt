@@ -60,8 +60,18 @@ class ViiContainer(app: Application) {
     @Volatile
     private var cachedAllowedPrivateHosts: Set<String> = emptySet()
 
+    // Separate Ktor client with redirects disabled so proxied streams cannot 302-bypass SSRF checks.
+    private val proxyHttpClient: HttpClient = HttpClient(CIO) {
+        followRedirects = false
+        install(HttpTimeout) {
+            requestTimeoutMillis = 15_000
+            connectTimeoutMillis = 8_000
+            socketTimeoutMillis = 15_000
+        }
+    }
+
     val localStreamProxy = LocalStreamProxy(
-        httpClient = httpClient,
+        httpClient = proxyHttpClient,
         allowedPrivateHostsProvider = { cachedAllowedPrivateHosts },
     )
 

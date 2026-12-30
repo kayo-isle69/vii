@@ -15,6 +15,7 @@ import app.vii.player.data.local.WatchProgressEntity
 import app.vii.player.data.model.AudioPreference
 import app.vii.player.data.model.ContinueWatchingCard
 import app.vii.player.data.model.Episode
+import app.vii.player.data.model.ExternalIds
 import app.vii.player.data.model.MediaDetails
 import app.vii.player.data.model.MediaItem
 import app.vii.player.data.model.MediaType
@@ -99,6 +100,7 @@ class ViiViewModel(private val c: ViiContainer) : ViewModel() {
                     year = e.year,
                     posterUrl = e.posterUrl,
                     backdropUrl = e.posterUrl,
+                    externalIds = ExternalIds.fromCanonicalMediaId(e.mediaId),
                 )
             }
         }
@@ -321,6 +323,12 @@ class ViiViewModel(private val c: ViiContainer) : ViewModel() {
                 ),
             )
             if (completed) {
+                if (s.autoDeleteWatchedDownloads) {
+                    val epLabel = "S${session.episode.seasonNumber} E${session.episode.episodeNumber}"
+                    downloads.value
+                        .filter { it.mediaId == session.item.id && it.episodeLabel == epLabel }
+                        .forEach { c.downloadController.removeDownload(it.downloadId) }
+                }
                 // Optional AniList sync if the active profile has an OAuth token configured.
                 val profile = c.database.profileDao().getById(s.activeProfileId)
                 val anilistId = session.item.externalIds.anilistId
@@ -419,8 +427,18 @@ class ViiViewModel(private val c: ViiContainer) : ViewModel() {
         }
     }
 
-    fun selectProfile(profileId: String) {
-        viewModelScope.launch { c.preferences.setActiveProfile(profileId) }
+    fun selectProfile(profileId: String, pinAttempt: String? = null) {
+        viewModelScope.launch {
+            val profile = c.database.profileDao().getById(profileId) ?: return@launch
+            if (profile.pinHash != null) {
+                if (pinAttempt.isNullOrBlank() || !SecurityUtils.verifyPin(pinAttempt, profile.pinHash)) {
+                    _statusMessage.value = "Incorrect PIN for profile \"${profile.name}\"."
+                    return@launch
+                }
+            }
+            c.preferences.setActiveProfile(profileId)
+            _statusMessage.value = "Switched to profile \"${profile.name}\"."
+        }
     }
 
     fun createProfile(name: String, pin: String) {

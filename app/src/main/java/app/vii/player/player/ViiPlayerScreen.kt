@@ -53,7 +53,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -111,7 +110,6 @@ enum class PlayerPanel {
     NONE,
     SOURCES,
     SUBTITLES,
-    SETTINGS,
 }
 
 enum class VideoZoomMode(val label: String, val scale: ContentScale) {

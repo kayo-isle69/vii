@@ -30,7 +30,18 @@ data class ExternalIds(
     val tmdbId: Int? = null,
     val archiveId: String? = null,
     val jellyfinId: String? = null,
-)
+) {
+    companion object {
+        fun fromCanonicalMediaId(mediaId: String): ExternalIds = when {
+            mediaId.startsWith("anilist:") -> ExternalIds(anilistId = mediaId.removePrefix("anilist:").toIntOrNull())
+            mediaId.startsWith("imdb:") -> ExternalIds(imdbId = mediaId.removePrefix("imdb:"))
+            mediaId.startsWith("archive:") -> ExternalIds(archiveId = mediaId.removePrefix("archive:"))
+            mediaId.startsWith("jellyfin:") -> ExternalIds(jellyfinId = mediaId.removePrefix("jellyfin:"))
+            mediaId.startsWith("tmdb:") -> ExternalIds(tmdbId = mediaId.substringAfterLast(":").toIntOrNull())
+            else -> ExternalIds()
+        }
+    }
+}
 
 @Serializable
 data class MediaItem(

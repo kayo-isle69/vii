@@ -121,7 +121,7 @@ fun SettingsScreen(
     pairingSession: PairingSession?,
     latestRelease: AppReleaseInfo?,
     statusMessage: String?,
-    onSelectProfile: (String) -> Unit,
+    onSelectProfile: (profileId: String, pinAttempt: String?) -> Unit,
     onCreateProfile: (name: String, pin: String) -> Unit,
     onInstallAddonUrl: (String) -> Unit,
     onAddJellyfin: (name: String, url: String, apiKey: String) -> Unit,
@@ -142,6 +142,8 @@ fun SettingsScreen(
     var jellyfinKey by remember { mutableStateOf("") }
     var newProfileName by remember { mutableStateOf("") }
     var newProfilePin by remember { mutableStateOf("") }
+    var pendingPinProfile by remember { mutableStateOf<ProfileEntity?>(null) }
+    var pinUnlockInput by remember { mutableStateOf("") }
     var tvHostInput by remember { mutableStateOf("") }
     var tvCodeInput by remember { mutableStateOf("") }
     var tmdbInput by remember(settings.tmdbToken) { mutableStateOf(settings.tmdbToken) }
@@ -186,7 +188,14 @@ fun SettingsScreen(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(ViiSpacing.ButtonRadius))
                             .background(if (active) ViiColors.Canvas else ViiColors.Surface)
-                            .clickable { onSelectProfile(profile.id) }
+                            .clickable {
+                                if (profile.pinHash != null && !active) {
+                                    pendingPinProfile = profile
+                                    pinUnlockInput = ""
+                                } else {
+                                    onSelectProfile(profile.id, null)
+                                }
+                            }
                             .padding(12.dp),
                     ) {
                         Text(
@@ -200,6 +209,27 @@ fun SettingsScreen(
                             style = MaterialTheme.typography.labelMedium,
                             color = ViiColors.Secondary,
                         )
+                    }
+                }
+                val lockedProfile = pendingPinProfile
+                if (lockedProfile != null) {
+                    Spacer(Modifier.height(ViiSpacing.Xs))
+                    Text("Enter PIN for ${lockedProfile.name}", style = MaterialTheme.typography.titleMedium, color = ViiColors.Primary)
+                    ViiInputField(pinUnlockInput, { pinUnlockInput = it }, "Profile PIN")
+                    Row(horizontalArrangement = Arrangement.spacedBy(ViiSpacing.Xs)) {
+                        Button(
+                            onClick = {
+                                onSelectProfile(lockedProfile.id, pinUnlockInput)
+                                pendingPinProfile = null
+                                pinUnlockInput = ""
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = ViiColors.Primary, contentColor = ViiColors.Canvas),
+                        ) {
+                            Text("Unlock")
+                        }
+                        OutlinedButton(onClick = { pendingPinProfile = null }) {
+                            Text("Cancel", color = ViiColors.Secondary)
+                        }
                     }
                 }
                 Spacer(Modifier.height(ViiSpacing.Xs))
