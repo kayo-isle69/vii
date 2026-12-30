@@ -51,7 +51,7 @@ object M3uPlaylistParser {
                 val displayName = line.substringAfterLast(",", "").trim()
                 pendingTitle = displayName.ifBlank { attrs["tvg-name"].orEmpty() }.ifBlank { "Channel ${entries.size + 1}" }
             } else if (!line.startsWith("#")) {
-                if (SecurityUtils.isSafeOutboundUrl(line, allowedPrivateHosts = allowedPrivateHosts)) {
+                if (isSafePlaylistStreamUrl(line, allowedPrivateHosts)) {
                     val title = pendingTitle ?: "Stream ${entries.size + 1}"
                     entries += M3uEntry(
                         id = "$providerId:${entries.size}:${line.hashCode()}",
@@ -67,6 +67,19 @@ object M3uPlaylistParser {
             }
         }
         return entries
+    }
+
+    /** Fast zero-DNS URL safety check for bulk M3U parsing (full DNS guard still runs at fetch time). */
+    private fun isSafePlaylistStreamUrl(raw: String, allowedPrivateHosts: Set<String>): Boolean {
+        val uri = runCatching { URI(raw.trim()) }.getOrNull() ?: return false
+        val scheme = uri.scheme?.lowercase() ?: return false
+        if (scheme != "http" && scheme != "https") return false
+        val host = uri.host?.lowercase()?.trimEnd('.') ?: return false
+        if (host.isEmpty()) return false
+        if (host in allowedPrivateHosts.map { it.lowercase() }) return true
+        if (host == "localhost" || host.endsWith(".local") || host.endsWith(".internal")) return false
+        if (host.startsWith("127.") || host.startsWith("169.254.") || host.startsWith("0.") || host == "::1") return false
+        return true
     }
 }
 
