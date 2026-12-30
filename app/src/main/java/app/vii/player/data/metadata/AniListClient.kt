@@ -58,7 +58,7 @@ class AniListClient(private val http: HttpClient) {
     }
 
     suspend fun getDetails(anilistId: Int): MediaDetails? {
-        val response: AniListSingleResponse = runCatching {
+        val response = runCatching {
             http.post(endpoint) {
                 contentType(ContentType.Application.Json)
                 setBody(
@@ -67,7 +67,7 @@ class AniListClient(private val http: HttpClient) {
                         variables = buildJsonObject { put("id", JsonPrimitive(anilistId)) },
                     ),
                 )
-            }.body()
+            }.body<AniListSingleResponse>()
         }.getOrNull() ?: return null
 
         val m = response.data?.media ?: return null
@@ -106,11 +106,11 @@ class AniListClient(private val http: HttpClient) {
     }
 
     private suspend fun queryMediaPage(query: String, variables: JsonObject): List<MediaItem> {
-        val response: AniListPageResponse = runCatching {
+        val response = runCatching {
             http.post(endpoint) {
                 contentType(ContentType.Application.Json)
                 setBody(GraphQlRequest(query = query, variables = variables))
-            }.body()
+            }.body<AniListPageResponse>()
         }.getOrNull() ?: return emptyList()
 
         return response.data?.page?.media.orEmpty().map { it.toMediaItem() }
